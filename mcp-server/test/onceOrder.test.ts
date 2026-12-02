@@ -3,11 +3,11 @@ import type { Client } from '../../src/types';
 import { withDefaults } from '../../src/utils/clientDefaults';
 import { planPositionChange } from '../../src/utils/clientOrder';
 import { onceKey, onceNotice, orderOnceVisits, pendingOnce } from '../src/onceOrder';
-import { dayList } from '../src/views';
+import { addDays, dayList, todayKey, weekdayOf } from '../src/views';
 
-// 2026-11-28 es sábado.
-const TODAY = '2026-11-27';
-const SATURDAY = '2026-11-28';
+// El sábado que viene: las fichas fijas de prueba calculan su próxima visita con la fecha real (las fechas fijas vencían).
+const SATURDAY = [1, 2, 3, 4, 5, 6, 7].map((days) => addDays(todayKey(), days)).find((date) => weekdayOf(date) === 'Sábado')!;
+const TODAY = addDays(SATURDAY, -1);
 
 const fixed = (id: string, order: number, lng: number | null): Client => withDefaults(id, {
   name: `Cliente ${id}`, freq: 'weekly', visitDay: 'Sábado', visitDays: ['Sábado'],
@@ -37,7 +37,7 @@ describe('pendingOnce', () => {
 
   it('sigue siendo «primero» con una nota u otro pedido sin ubicar por delante', () => {
     const note = withDefaults('n', { name: 'NOTA', isNote: true, freq: 'weekly', visitDay: 'Sábado', visitDays: ['Sábado'], listOrders: { Sábado: -3 } });
-    const far = once('z', -2, -55.59, '2026-12-19');
+    const far = once('z', -2, -55.59, addDays(SATURDAY, 21));
     const clients = [...route(), note, far, once('x', -1, -55.585)];
     const result = pendingOnce(clients, TODAY, 7, new Set());
     expect(names(result.porUbicar)).toEqual(['x']);
@@ -51,7 +51,7 @@ describe('pendingOnce', () => {
   });
 
   it('ignora los completados y los de fechas pasadas o lejanas', () => {
-    const clients = [...route(), once('v', -1, -55.59, '2026-11-21'), once('w', -2, -55.59, SATURDAY, { isCompleted: true }), once('z', -3, -55.59, '2026-12-19')];
+    const clients = [...route(), once('v', -1, -55.59, addDays(SATURDAY, -7)), once('w', -2, -55.59, SATURDAY, { isCompleted: true }), once('z', -3, -55.59, addDays(SATURDAY, 21))];
     const result = pendingOnce(clients, TODAY, 7, new Set());
     expect(result.porUbicar).toEqual([]);
     expect(result.movidas).toEqual([]);
@@ -137,7 +137,7 @@ describe('orderOnceVisits', () => {
 describe('onceNotice', () => {
   it('cuenta dónde quedó cada uno', () => {
     const text = onceNotice([{
-      clave: 'x|2026-11-28', cliente_id: 'x', nombre: 'Pedido x', reparto: 'Reparto 1', fecha: SATURDAY,
+      clave: 'x|2026-11-28', cliente_id: 'x', nombre: 'Pedido x', reparto: 'Reparto 1', fecha: '2026-11-28',
       resultado: 'ubicada', antes: 1, posicion: 6, anterior: 'Cliente b', siguiente: 'Cliente c', paradas_sin_ubicacion: 1,
     }]);
     expect(text).toContain('Ubiqué en el recorrido el pedido de una vez que cargaste:');

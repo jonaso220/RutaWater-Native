@@ -22,3 +22,5 @@ await build({ ...shared, entryPoints: ['scripts/direcciones-coordenadas.ts'], ou
 await build({ ...shared, entryPoints: ['scripts/ordenar-una-vez.ts'], outfile: 'dist/ordenar-una-vez.cjs' });
 // Lo corre el vigilante: arma la lista de avisos y recordatorios y la compara con la pasada.
 await build({ ...shared, entryPoints: ['scripts/lista-avisos.ts'], outfile: 'dist/lista-avisos.cjs' });
+// Lo corre el vigilante a las 9 y a las 18: manda los avisos y los recordatorios, sin Claude.
+await build({ ...shared, entryPoints: ['scripts/enviar-avisos.ts'], outfile: 'dist/enviar-avisos.cjs' });

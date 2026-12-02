@@ -31,6 +31,42 @@ export const readProgress = (isoDate: string, kind: NoticeKind): Progress =>
 const normalize = (value: unknown): string => String(value || '').normalize('NFD').replace(/[̀-ͯ]/g, '')
   .toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 
+const progressPath = (isoDate: string, kind: NoticeKind): string =>
+  path.join(noticeDir(), 'state', kind === 'aviso' ? '' : 'second-pass', `${isoDate}.json`);
+const uyStamp = (date: Date): string => `${new Date(date.getTime() - 3 * 3600e3).toISOString().slice(0, 19)}-03:00`;
+
+/** La clave de una entrada del registro, como la arman las pasadas («reparto 1|reparto 1|<clave>»). */
+export const progressKey = (route: string, clave: string): string => `${normalize(route)}|${normalize(route)}|${clave}`;
+
+export type ProgressStatus = 'in_progress' | 'sent' | 'skipped' | 'pending' | 'uncertain';
+
+/**
+ * Anota un envío en el registro de la fecha de reparto, con el mismo formato
+ * que scripts/progress.py de la skill de avisos (lo leen las pasadas, la lista
+ * y el vigilante). Lo que ya figura «sent» no se pisa.
+ */
+export const writeProgress = (
+  isoDate: string, kind: NoticeKind, key: string,
+  entry: { client: string; route: string; status: ProgressStatus; note: string }, at = new Date(), confirmedAt = at,
+) => {
+  const file = progressPath(isoDate, kind);
+  const data = readJson<Record<string, any> | null>(file, null)
+    || { schema_version: 1, delivery_date: isoDate, timezone: 'America/Montevideo', clients: {} };
+  const previous = data.clients?.[key];
+  if (previous?.status === 'sent') return previous;
+  const now = uyStamp(at);
+  const saved = {
+    client: entry.client, route: normalize(entry.route), status: entry.status, updated_at: now, note: entry.note,
+    ...(entry.status === 'sent' ? { confirmed_at: uyStamp(confirmedAt) } : {}),
+  };
+  data.clients = { ...(data.clients || {}), [key]: saved };
+  data.updated_at = now;
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(`${file}.tmp`, `${JSON.stringify(data, null, 2)}\n`);
+  fs.renameSync(`${file}.tmp`, file);
+  return saved;
+};
+
 export interface NoticeChange {
   aviso?: boolean;
   recordatorio?: boolean;

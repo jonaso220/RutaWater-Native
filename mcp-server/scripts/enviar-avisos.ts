@@ -22,7 +22,7 @@ import path from 'path';
 import type { Client } from '../../src/types';
 import { appendAudit } from '../src/audit';
 import { getDb, loadConfig } from '../src/config';
-import { noticeDir, progressKey, readNoticeRules, readProgress, writeProgress } from '../src/noticeFiles';
+import { noticeDir, progressKey, readNoticeRules, readProgress, readSpecialDates, writeProgress } from '../src/noticeFiles';
 import { buildNoticeList, NoticeKind } from '../src/noticeList';
 import { compareTrial, runNotices, RunList, RunSummary, summaryText, trialText } from '../src/noticeRun';
 import { ReadBudget, setReadBudget } from '../src/readBudget';
@@ -30,6 +30,7 @@ import { Store } from '../src/store';
 import { scheduleTask } from '../src/tasks';
 import { notifyJonathan } from '../src/telegram';
 import { scheduledPass } from '../src/vigilanteControl';
+import { noticePlan } from '../src/specialDates';
 import { addDays, todayKey, whatsappOf, whatsappTemplates } from '../src/views';
 import { NoticeInput, sendNotices } from '../src/whatsappApi';
 import { markDone } from '../src/writes';
@@ -46,7 +47,10 @@ const activeFile = process.env.RUTAWATER_AVISOS_ACTIVO || path.join(home, 'aviso
 const lockFile = path.join(home, 'enviar-avisos.lock');
 const logPath = path.join(home, 'vigilante', 'vigilante.log');
 const kind: NoticeKind = arg('--tipo') === 'recordatorio' ? 'recordatorio' : 'aviso';
-const date = arg('--fecha') || addDays(todayKey(), 1);
+// Feriados y repartos especiales (4/12/2026): un día sin reparto no manda nada; un reparto
+// especial puede mandarse otro día (un domingo), con otro texto y a todos los clientes de un día.
+const plan = noticePlan(todayKey(), readSpecialDates(), arg('--fecha'));
+const { date, special, noRoute } = plan;
 const dryRun = has('--probar');
 const cap = Number(arg('--tope')) > 0 ? Number(arg('--tope')) : 150;
 const START = kind === 'aviso' ? '09:00' : '18:00';
@@ -57,7 +61,7 @@ const COMPARE = path.join(noticeDir(), 'state', 'comparacion');
 const statePath = path.join(noticeDir(), 'state', 'programa', `${date}-${kind}.json`);
 const trialPath = path.join(COMPARE, `${date}-${kind}.prueba.json`);
 
-interface RunState { intentos?: number; aviso_pausa?: boolean; terminado?: string; resumen?: RunSummary; error?: string }
+interface RunState { intentos?: number; aviso_pausa?: boolean; terminado?: string; resumen?: RunSummary; error?: string; nota?: string }
 
 const readJson = <T>(file: string, fallback: T): T => {
   try {
@@ -120,11 +124,17 @@ const main = async () => {
         console.error(`El envío por programa no está activado (${activeFile}): usá --probar, o --ahora para una corrida a mano.`);
         return undefined;
       }
-      const weekday = new Date(`${today}T12:00:00`).getDay();
-      if (weekday < 1 || weekday > 5 || date !== addDays(today, 1)) return undefined;
+      if (!plan.sendDay) return undefined;
       if (now.getTime() < new Date(`${today}T${START}:00-03:00`).getTime() || now.getTime() >= deadline.getTime()) return undefined;
     }
     if (state.terminado && !has('--otra-vez')) return undefined;
+    if (noRoute) {
+      // Mañana no hay reparto: no se manda nada, y se avisa una sola vez, con los avisos.
+      saveState({ ...state, terminado: now.toISOString(), nota: `sin reparto: ${noRoute.motivo || 'feriado'}` });
+      log(`el ${date} no hay reparto (${noRoute.motivo || 'feriado'}): no se manda nada`);
+      if (kind === 'aviso') await notify(`Hoy no mando avisos ni recordatorios: mañana ${date.slice(8, 10)}/${date.slice(5, 7)} no hay reparto (${noRoute.motivo || 'feriado'}).`);
+      return undefined;
+    }
     const running = Number(readJson<{ pid?: number }>(lockFile, {}).pid);
     if (running && running !== process.pid && alive(running)) return undefined;
     if (fs.existsSync(pauseFile)) {
@@ -155,7 +165,7 @@ const main = async () => {
     for (const route of account.routes) {
       const partial = buildNoticeList({
         clients: await store.getClients(route), date, kind: which, rules: fresh, template,
-        firstPass: readProgress(date, 'aviso'), secondPass: readProgress(date, 'recordatorio'),
+        firstPass: readProgress(date, 'aviso'), secondPass: readProgress(date, 'recordatorio'), special,
       });
       out.mandar.push(...partial.mandar.map((item) => ({ ...item, reparto: route.name })));
       out.omitidos.push(...partial.omitidos.map((item) => ({ ...item, reparto: route.name })));

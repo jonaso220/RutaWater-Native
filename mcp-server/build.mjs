@@ -24,3 +24,5 @@ await build({ ...shared, entryPoints: ['scripts/ordenar-una-vez.ts'], outfile: '
 await build({ ...shared, entryPoints: ['scripts/lista-avisos.ts'], outfile: 'dist/lista-avisos.cjs' });
 // Lo corre el vigilante a las 9 y a las 18: manda los avisos y los recordatorios, sin Claude.
 await build({ ...shared, entryPoints: ['scripts/enviar-avisos.ts'], outfile: 'dist/enviar-avisos.cjs' });
+// Lo corre el vigilante: feriados (visitas que pasan de fecha) y orden de un reparto especial.
+await build({ ...shared, entryPoints: ['scripts/fechas-especiales.ts'], outfile: 'dist/fechas-especiales.cjs' });

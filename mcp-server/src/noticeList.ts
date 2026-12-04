@@ -1,6 +1,6 @@
 import type { Client } from '../../src/types';
 import { isClientStarredOnDay } from '../../src/utils/clientDays';
-import { agendaFor, weekdayOf, whatsappOf } from './views';
+import { agendaFor, clientDays, dayList, weekdayOf, whatsappOf } from './views';
 
 // A quién se le manda el aviso de las 9 y el recordatorio de las 18, con qué
 // texto y a qué número (Jonathan, 27/11/2026). Hasta ahora lo decidía cada
@@ -38,6 +38,32 @@ export interface NoticeRules {
 
 export type NoticeKind = 'aviso' | 'recordatorio';
 
+/** Un reparto fuera de lo común (feriados): otro texto, otro día de envío o todos los clientes de un día. */
+export interface SpecialDate {
+  /** Fecha del reparto. */
+  reparto: string;
+  /** Día en que se mandan el aviso y el recordatorio, si no es el día hábil anterior (por ejemplo un domingo). */
+  enviar_el?: string;
+  /** Día de semana de los clientes a los que les toca. */
+  dia?: string;
+  /** true: a todos los clientes de `dia`, tengan o no visita esa fecha (salvo quien ya tiene pedido de una vez ese día). */
+  todos_los_del_dia?: boolean;
+  /** true: no rigen las excepciones «sin aviso» ni «sin recordatorio». */
+  sin_exclusiones?: boolean;
+  /** true: el aviso también le llega a quien ya tiene estrella y a quien escribió desde ayer. */
+  con_estrella?: boolean;
+  /** Texto del aviso en lugar de la plantilla (con «por tu casa» una vez, para los comercios). */
+  aviso?: string;
+  /** Párrafo que se agrega al final del recordatorio. */
+  recordatorio_extra?: string;
+  /** Texto en lugar del texto propio de un cliente (por el nombre de su lista de variantes). */
+  propios?: Record<string, string>;
+  /** Los pedidos de una vez de esa fecha se ordenan como la lista de ese día de semana. */
+  orden_como?: string;
+  /** Momentos («aaaa-mm-dd hh:mm») en que se ordenan. */
+  orden_horas?: string[];
+}
+
 export interface ProgressEntry { status?: string; confirmed_at?: string; updated_at?: string; note?: string; client?: string }
 /** Registro de una fecha de reparto (state/AAAA-MM-DD.json → clients). */
 export type Progress = Record<string, ProgressEntry>;
@@ -62,6 +88,8 @@ export interface NoticeItem {
   /** Dos destinatarios de una misma visita: si uno contestó, no se le recuerda al otro. */
   grupo?: string;
   aunque_excluido?: boolean;
+  /** Fecha especial: se manda aunque el cliente haya escrito desde ayer. */
+  sin_frenar?: boolean;
 }
 
 export interface NoticeSkip {
@@ -143,24 +171,36 @@ export interface NoticeListOptions {
   firstPass?: Progress;
   /** Registro de recordatorios de esa fecha. */
   secondPass?: Progress;
+  /** Si la fecha del reparto es especial (feriados). */
+  special?: SpecialDate;
 }
 
 export const buildNoticeList = (options: NoticeListOptions): NoticeList => {
-  const { clients, date, kind, rules, template, firstPass = {}, secondPass = {} } = options;
+  const { clients, date, kind, rules, template, firstPass = {}, secondPass = {}, special } = options;
   const result: NoticeList = { fecha: date, tipo: kind, mandar: [], omitidos: [], revisar: [] };
-  const day = weekdayOf(date);
-  const reminder = rules.textos?.recordatorio || '';
+  const everyone = !!(special?.todos_los_del_dia && special.dia);
+  const day = everyone ? special!.dia! : weekdayOf(date);
+  const reminder = `${rules.textos?.recordatorio || ''}${rules.textos?.recordatorio && special?.recordatorio_extra ? `\n\n${special.recordatorio_extra}` : ''}`;
+  const person = (client: Client) => client.customerId || client.id;
   const done = kind === 'aviso' ? firstPass : secondPass;
 
-  agendaFor(clients, date).filter((entry) => entry.occurrence === date && !entry.client.isNote).forEach(({ client, position }) => {
+  const entries = everyone
+    ? dayList(clients, day).map((client, index) => ({ client, position: index + 1 })).filter((entry) => !entry.client.isNote && entry.client.freq !== 'once')
+    : agendaFor(clients, date).filter((entry) => entry.occurrence === date && !entry.client.isNote).map(({ client, position }) => ({ client, position }));
+  entries.forEach(({ client, position }) => {
+    // Lo especial rige para los clientes de ese día de semana.
+    const extra = special && (everyone || !special.dia || clientDays(client).includes(special.dia)) ? special : undefined;
     const base = { posicion: position, cliente_id: client.id, cliente: client.name };
     const skip = (motivo: string, extra: Partial<NoticeSkip> = {}) => { result.omitidos.push({ ...base, motivo, ...extra }); };
     const review = (motivo: string) => { result.revisar.push({ ...base, motivo }); };
     if (client.freq === 'once') return skip('pedido de una vez');
-    if (isClientStarredOnDay(client, day)) return skip('favorito (estrella)');
+    if (everyone && clients.some((other) => other.freq === 'once' && !other.isNote && other.specificDate === date && person(other) === person(client))) {
+      return skip('ya tiene pedido agendado para ese día');
+    }
+    if (!(extra?.con_estrella && kind === 'aviso') && isClientStarredOnDay(client, day)) return skip('favorito (estrella)');
     const exception = exceptionFor(client, clients, rules);
-    if (exception && kind === 'aviso' && !exception.aviso) return skip(`excluido: ${exception.motivo || exception.clave}`);
-    if (exception && kind === 'recordatorio' && !exception.recordatorio) {
+    if (exception && kind === 'aviso' && !exception.aviso && !extra?.sin_exclusiones) return skip(`excluido: ${exception.motivo || exception.clave}`);
+    if (exception && kind === 'recordatorio' && !exception.recordatorio && !extra?.sin_exclusiones) {
       if (exception.si_no_contesta !== 'listo') return skip(`sin recordatorio: ${exception.motivo || exception.clave}`);
       const first = entryFor(firstPass, client.id, client.name, false);
       if (first?.status !== 'sent') return skip('sin aviso inicial verificado');
@@ -177,19 +217,22 @@ export const buildNoticeList = (options: NoticeListOptions): NoticeList => {
     ];
     const shared = recipients.length > 1;
 
-    let text = reminder;
-    let via: Pick<NoticeItem, 'plantilla' | 'reemplazar'> = { plantilla: 'recordatorio' };
+    let text = extra ? reminder : rules.textos?.recordatorio || '';
+    let via: Pick<NoticeItem, 'plantilla' | 'reemplazar'> = extra?.recordatorio_extra ? {} : { plantilla: 'recordatorio' };
     if (kind === 'aviso') {
       via = { plantilla: 'aviso_manana' };
+      const wording = extra?.aviso || template;
+      const ownSpecial = exception?.texto_propio ? extra?.propios?.[exception.texto_propio] : undefined;
       const ownName = exception?.texto_propio && (!exception.texto_propio_dia || exception.texto_propio_dia === day) ? exception.texto_propio : '';
       const own = ownName ? rules.textos?.propios?.[ownName] || [] : [];
       if (ownName && !own.length) return review(`faltan las variantes del texto propio «${ownName}»`);
-      if (own.length) { text = variantFor(date, own); via = {}; }
+      if (ownSpecial) { text = ownSpecial; via = {}; }
+      else if (own.length) { text = variantFor(date, own); via = {}; }
       else if (exception?.reemplazo_por_tu_casa) {
-        if (template.split('por tu casa').length !== 2) return review('la plantilla del aviso no dice «por tu casa» una sola vez: no se pudo cambiar el texto');
-        text = template.replace('por tu casa', exception.reemplazo_por_tu_casa);
-        via = { plantilla: 'aviso_manana', reemplazar: [`por tu casa=>${exception.reemplazo_por_tu_casa}`] };
-      } else text = template;
+        if (wording.split('por tu casa').length !== 2) return review('el texto del aviso no dice «por tu casa» una sola vez: no se pudo cambiar');
+        text = wording.replace('por tu casa', exception.reemplazo_por_tu_casa);
+        via = extra?.aviso ? {} : { plantilla: 'aviso_manana', reemplazar: [`por tu casa=>${exception.reemplazo_por_tu_casa}`] };
+      } else { text = wording; if (extra?.aviso) via = {}; }
     }
     if (!text) return review(kind === 'aviso' ? 'falta la plantilla del aviso' : 'falta el texto del recordatorio');
 
@@ -217,6 +260,7 @@ export const buildNoticeList = (options: NoticeListOptions): NoticeList => {
         ...(since ? { frenar_si_escribio_desde: since } : {}),
         ...(shared && !exception?.destinatarios?.independientes ? { grupo: client.id } : {}),
         ...(exception?.aviso_aunque_excluido ? { aunque_excluido: true } : {}),
+        ...(extra?.con_estrella && kind === 'aviso' ? { sin_frenar: true } : {}),
       });
     });
     return undefined;

@@ -16,6 +16,7 @@ import path from 'path';
 import type { Client } from '../../src/types';
 import { getDb, loadConfig } from '../src/config';
 import { buildNoticeList, exceptionFor, NoticeKind, NoticeList, NoticeRules, Progress } from '../src/noticeList';
+import { readSpecialDates } from '../src/noticeFiles';
 import { ReadBudget, setReadBudget } from '../src/readBudget';
 import { Store } from '../src/store';
 import { notifyJonathan } from '../src/telegram';
@@ -163,7 +164,7 @@ const main = async () => {
   const secondPass = progressOf(date, 'recordatorio');
   const list: NoticeList = { fecha: date, tipo: kind, mandar: [], omitidos: [], revisar: [] };
   routes.forEach((route) => {
-    const partial = buildNoticeList({ clients: route.clients, date, kind, rules, template, firstPass, secondPass });
+    const partial = buildNoticeList({ clients: route.clients, date, kind, rules, template, firstPass, secondPass, special: readSpecialDates().especiales.find((entry) => entry.reparto === date) });
     list.mandar.push(...partial.mandar);
     list.omitidos.push(...partial.omitidos);
     list.revisar.push(...partial.revisar);

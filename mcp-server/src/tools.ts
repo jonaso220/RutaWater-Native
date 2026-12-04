@@ -17,7 +17,7 @@ import { scheduledPass } from './vigilanteControl';
 import { closeTask, listTasks, scheduleTask } from './tasks';
 import { askClaude } from './claudeHelper';
 import { buildNoticeList, NoticeList } from './noticeList';
-import { readNoticeRules, readProgress, setNoticeException } from './noticeFiles';
+import { readNoticeRules, readProgress, readSpecialDates, setNoticeException } from './noticeFiles';
 import { saveContact } from './contacts';
 import { mergeClients, undoMerge } from './merge';
 import path from 'path';
@@ -391,6 +391,7 @@ export const registerTools = (server: McpServer, store: Store, config: ServerCon
       const partial = buildNoticeList({
         clients: await store.getClients(route), date, kind: tipo, rules, template,
         firstPass: readProgress(date, 'aviso'), secondPass: readProgress(date, 'recordatorio'),
+        special: readSpecialDates().especiales.find((entry) => entry.reparto === date),
       });
       list.mandar.push(...partial.mandar);
       list.omitidos.push(...partial.omitidos);

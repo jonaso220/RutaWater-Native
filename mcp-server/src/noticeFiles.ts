@@ -2,7 +2,7 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import type { Client } from '../../src/types';
-import { exceptionFor, NoticeException, NoticeKind, NoticeRules, Progress } from './noticeList';
+import { exceptionFor, NoticeException, NoticeKind, NoticeRules, Progress, SpecialDate } from './noticeList';
 
 // Archivos de la skill de avisos que usa la lista: las excepciones (datos) y
 // el registro de lo que ya salió para cada fecha de reparto.
@@ -23,6 +23,21 @@ export const readNoticeRules = (): NoticeRules => {
   const rules = readJson<NoticeRules | null>(noticeRulesPath(), null);
   if (!rules || !Array.isArray(rules.excepciones)) throw new Error(`No pude leer las excepciones de avisos (${noticeRulesPath()}).`);
   return rules;
+};
+
+/** Un día sin reparto (feriado): las visitas de los clientes de `dia` que caen ahí pasan a `pasar_a`. */
+export interface NoRouteDate { fecha: string; dia: string; pasar_a: string; motivo?: string }
+export interface SpecialDates { sin_reparto: NoRouteDate[]; especiales: SpecialDate[] }
+
+export const specialDatesPath = (): string => path.join(noticeDir(), 'fechas-especiales.json');
+
+/** Feriados y repartos fuera de lo común; sin archivo, ninguno. */
+export const readSpecialDates = (): SpecialDates => {
+  const raw = readJson<Partial<SpecialDates>>(specialDatesPath(), {});
+  return {
+    sin_reparto: Array.isArray(raw.sin_reparto) ? raw.sin_reparto : [],
+    especiales: Array.isArray(raw.especiales) ? raw.especiales : [],
+  };
 };
 
 export const readProgress = (isoDate: string, kind: NoticeKind): Progress =>

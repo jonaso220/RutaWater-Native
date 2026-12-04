@@ -88,7 +88,7 @@ export const runNotices = async (options: RunOptions, deps: RunDeps): Promise<Ru
   const atHour = (hour: string): Date => fromUy(`${today} ${hour}`);
   const toInput = (item: RunItem, real = true): NoticeInput => ({
     telefono: item.telefono, texto: item.texto, cliente: label(item),
-    frenarDesde: item.frenar_si_escribio_desde ? fromUy(item.frenar_si_escribio_desde) : kind === 'aviso' ? sinceYesterday : undefined,
+    frenarDesde: item.frenar_si_escribio_desde ? fromUy(item.frenar_si_escribio_desde) : kind === 'aviso' && !item.sin_frenar ? sinceYesterday : undefined,
     ...(real && item.aunque_excluido ? { aunqueExcluido: true } : {}),
   });
   const skipNote = (hour?: string): string => (kind === 'aviso'

@@ -20,6 +20,7 @@ import { withDefaults } from '../../src/utils/clientDefaults';
 import { belongsToProfileScope } from '../../src/utils/profileScope';
 import { appendAudit } from '../src/audit';
 import { getDb, loadConfig } from '../src/config';
+import { readSpecialDates } from '../src/noticeFiles';
 import { onceKey, onceNotice, orderOnceVisits, OnceResult } from '../src/onceOrder';
 import { ReadBudget, setReadBudget } from '../src/readBudget';
 import { scopeQueries, Store } from '../src/store';
@@ -110,6 +111,7 @@ const main = async () => {
   // Lo viejo no hace falta guardarlo.
   Object.keys(state).forEach((key) => { if ((state[key].fecha || '') < addDays(today, -7)) delete state[key]; });
   const tools = movedByTools(config.auditPath, now - 7 * 86400e3);
+  const ownOrder = new Set(readSpecialDates().especiales.filter((entry) => entry.orden_como).map((entry) => entry.reparto));
   const known = new Set<string>();
   const why = new Map<string, string>();
   open.forEach((client) => {
@@ -118,6 +120,8 @@ const main = async () => {
     // Sin coordenadas se reintenta cuando la ficha cambia (por ejemplo, le cargaron la ubicación).
     if (seen && !(seen.como === 'sin_coordenadas' && seen.actualizado !== String(updated.get(client.id)))) why.set(key, `ya tratada: ${seen.como}`);
     else if (tools.exact.has(key) || tools.recent.has(`${client.id}|${weekdayOf(String(client.specificDate || today))}`)) why.set(key, 'la ubicó o movió una herramienta');
+    // Los de un reparto especial se ordenan como otro día de semana (fechas-especiales.cjs).
+    if (ownOrder.has(String(client.specificDate || ''))) why.set(key, 'reparto especial: lleva otro orden');
     if (why.has(key)) known.add(key);
   });
   // Solo para probar: como si ninguna se hubiera tratado todavía (no mueve nada).

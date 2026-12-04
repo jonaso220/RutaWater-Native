@@ -70,7 +70,8 @@ const UY_OFFSET_MS = 3 * 3600e3;
 const uyText = (date: Date): string => new Date(date.getTime() - UY_OFFSET_MS).toISOString().slice(0, 16).replace('T', ' ');
 const fromUy = (text: string): Date => new Date(`${text.replace(' ', 'T')}:00-03:00`);
 const label = (item: RunItem): string => (item.destinatario === item.cliente ? item.cliente : `${item.cliente} (a ${item.destinatario})`);
-const MAC_TRANSIENT = /-1728|AXFocusedUIElement/;
+// -1700 «missing value» (4/12/2026): WhatsApp al frente pero todavía sin el foco en el campo de escribir.
+const MAC_TRANSIENT = /-1728|-1700|AXFocusedUIElement/;
 
 export const runNotices = async (options: RunOptions, deps: RunDeps): Promise<RunSummary> => {
   const { date, kind, dryRun, cap, deadline } = options;

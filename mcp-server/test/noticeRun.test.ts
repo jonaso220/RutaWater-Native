@@ -126,6 +126,16 @@ describe('runNotices: avisos', () => {
     expect(summary.enviados).toHaveLength(1);
   });
 
+  it('sin foco en el campo de escribir (-1700) también se reintenta a los 20 s sin avisar', async () => {
+    const { deps, calls } = harness({ aviso: { mandar: [item('1')] } }, {
+      59899000001: [{ estado: 'no_enviado', motivo: 'no apretó Enviar (error -1700: System Events detectó un error: No puede convertirse missing value en el tipo specifier.). No salió nada.' }],
+    });
+    const summary = await runNotices(options(), deps);
+    expect(calls.slept).toEqual([20_000]);
+    expect(calls.notices).toEqual([]);
+    expect(summary.enviados).toHaveLength(1);
+  });
+
   it('otro borrador en el chat queda pendiente y sigue con los demás', async () => {
     const { deps, calls } = harness({ aviso: { mandar: [item('1'), item('2')] } }, {
       59899000001: [{ estado: 'no_enviado', motivo: 'el borrador no coincide. No salió nada: el chat tiene otro borrador.' }],

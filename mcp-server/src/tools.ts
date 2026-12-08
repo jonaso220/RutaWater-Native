@@ -10,7 +10,7 @@ import { applyReplacements, openWhatsapp } from './whatsapp';
 import { appRecordsSince, clientsWithoutPurchase, loadDeliveryRecords, loadPhotoRows, mergeHistory, summarizeHistory } from './deliveries';
 import { describeMapsLink } from './mapsLink';
 import { readAcrobatLink } from './acrobatLink';
-import { downloadInboxMedia, excludeChat, forwardReceiptToAquapura, markHandled, NOTICE_BATCH, readChat, readInbox, sendMessage, sendNotices, sendReply, transcribeInboxAudios } from './whatsappApi';
+import { chatsWithoutCard, downloadInboxMedia, excludeChat, forwardReceiptToAquapura, markHandled, NOTICE_BATCH, readChat, readInbox, sendMessage, sendNotices, sendReply, transcribeInboxAudios } from './whatsappApi';
 import { readEmails } from './emailReader';
 import { askJonathan, downloadAttachment, markAnswersApplied, notifyJonathan, readAnswers } from './telegram';
 import { scheduledPass } from './vigilanteControl';
@@ -68,7 +68,7 @@ const INSTRUCTIONS = `Acceso directo a RutaWater (reparto de agua) de la cuenta 
 - fusionar_duplicados junta dos fichas de la misma persona: queda la de agenda (o la más completa), se le suman los datos que solo tenía la otra y la otra se borra; deudas, transferencias y Parentesco pasan a la que queda. Primero sin aplicar (vista previa) y después con aplicar=true. deshacer_fusion la revierte con la copia que deja.
 - abrir_whatsapp abre en el Mac el chat de un número con un borrador (como Avisar o el ícono de WhatsApp de la tarjeta); con plantilla="aviso_manana" usa el aviso de Ajustes. Solo deja el borrador: enviar y verificar sigue en WhatsApp.
 - transcribir_audio transcribe en el Mac los últimos audios de WhatsApp guardados en Descargas (sirve aunque los comandos corran en una VM sin acceso a Descargas).
-- WhatsApp por la API (coexistencia, gratis): leer_whatsapp trae los mensajes de clientes sin atender con su conversación y sus fichas; leer_chat_whatsapp trae un chat aunque no tenga pendientes; transcribir_whatsapp transcribe sus audios; ver_archivo_whatsapp muestra una foto o comprobante; responder_whatsapp contesta dentro de las 24 h (hasta el tope del mes); marcar_whatsapp_atendido los da por resueltos y los marca leídos; excluir_chat deja afuera un chat que no es de clientes (un amigo, un familiar) cuando Jonathan lo pide. Avisos y recordatorios NUNCA por la API: se cobran; van por la app en el Mac.
+- WhatsApp por la API (coexistencia, gratis): leer_whatsapp trae los mensajes de clientes sin atender con su conversación y sus fichas; leer_chat_whatsapp trae un chat aunque no tenga pendientes; chats_sin_ficha lista los chats de quienes no tienen tarjeta propia; transcribir_whatsapp transcribe sus audios; ver_archivo_whatsapp muestra una foto o comprobante; responder_whatsapp contesta dentro de las 24 h (hasta el tope del mes); marcar_whatsapp_atendido los da por resueltos y los marca leídos; excluir_chat deja afuera un chat que no es de clientes (un amigo, un familiar) cuando Jonathan lo pide. Avisos y recordatorios NUNCA por la API: se cobran; van por la app en el Mac.
 - ver_link_maps dice qué hay en un link de Google Maps (coordenadas, dirección armada con el mapa, texto del lugar) sin escribir nada.
 - ver_link_acrobat abre un link de Adobe Acrobat (acrobat.adobe.com) que mandó un cliente, por ejemplo un comprobante, y lo muestra como imagen; el PDF queda como ruta en el Mac.
 - guardar_contacto guarda o renombra al cliente en los Contactos de iCloud (iPhone y WhatsApp) como «Nombre - Dirección -» + link de Maps.
@@ -335,6 +335,17 @@ export const registerTools = (server: McpServer, store: Store, config: ServerCon
     if (!phone) throw new WriteError(cliente_id ? 'La ficha no tiene teléfono.' : 'Pasá cliente_id o telefono.');
     return readChat(store.db, await allClients(), phone, dias ?? 14);
   }));
+
+  server.registerTool('chats_sin_ficha', {
+    title: 'Chats de WhatsApp sin tarjeta propia',
+    description: 'Chats de la bandeja de la API (de los últimos días; por defecto 30, hasta 60) de personas que no tienen tarjeta propia, del más reciente al más viejo. sin_ficha: el número no está en ninguna ficha. numeros_extra: el número está solo como teléfono extra de la ficha de otro (extra_en dice cuál). Por chat: telefono, nombre_perfil (el de WhatsApp), del_cliente y nuestros (cantidad de mensajes), ultimo y ultimos (los 5 más recientes). total dice cuántos hay; limite (por defecto 40) cuántos devuelve de cada lista. Sirve para asociar a parejas, hijos y otros familiares con el titular (crear_cliente + fijar_parentesco). Nunca los chats excluidos. Solo lectura.',
+    inputSchema: {
+      dias: z.number().int().min(1).max(60).optional(),
+      limite: z.number().int().min(1).max(100).optional(),
+    },
+    annotations: { readOnlyHint: true },
+  }, handle(async ({ dias, limite }: { dias?: number; limite?: number }) =>
+    chatsWithoutCard(store.db, await allClients(), dias ?? 30, limite ?? 40)));
 
   server.registerTool('ver_archivo_whatsapp', {
     title: 'Ver archivo de WhatsApp',

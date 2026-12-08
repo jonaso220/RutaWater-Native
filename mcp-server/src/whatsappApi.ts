@@ -4,7 +4,7 @@ import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { FieldValue, type DocumentSnapshot, type Firestore } from 'firebase-admin/firestore';
 import type { Client } from '../../src/types';
-import { getClientPhones } from '../../src/utils/clientPhones';
+import { getClientPhones, getPrimaryClientPhone } from '../../src/utils/clientPhones';
 import { runScript } from './audio';
 import { MacUnavailable, sendViaMac } from './macSend';
 import { WriteError } from './writes';
@@ -159,6 +159,57 @@ export const readChat = async (db: Firestore, clients: Client[], phoneInput: str
     ultimo_del_cliente: hour(lastIn),
     ultimo_nuestro: hour(all.filter((message) => message.direction === 'out').pop()),
     responder_hasta: lastIn ? uyIso(new Date(+lastIn.sentAt + WINDOW_MS)).slice(0, 16).replace('T', ' ') : null,
+  };
+};
+
+/**
+ * Chats de la bandeja de personas que no tienen tarjeta propia (Jonathan,
+ * 8/12/2026: quiere asociarlas al titular como pareja, hijo u otro familiar).
+ * «sin_ficha»: el número no está en ninguna ficha. «numeros_extra»: el número
+ * está solo como teléfono extra de la ficha de otro (el caso de Luli en la de
+ * Lucia Pareja). Del más reciente al más viejo, con el nombre del perfil y lo
+ * último que se dijo. Nunca los excluidos, el negocio ni Aquapura. Solo lectura.
+ */
+export const chatsWithoutCard = async (db: Firestore, clients: Client[], days: number, limit: number, now = new Date()) => {
+  const config = localConfig();
+  const [snap, excluded] = await Promise.all([
+    db.collection(INBOX).where('sentAt', '>=', new Date(now.getTime() - days * 24 * 3600e3)).get(),
+    loadExcluded(db, config),
+  ]);
+  const own = [config.negocio, config.aquapura].filter(Boolean).map(last8);
+  const byPhone = new Map<string, InboxDoc[]>();
+  snap.docs.map(readDoc).forEach((message) => {
+    if (!message.phone || own.includes(last8(message.phone)) || isExcluded(excluded, message.phone)) return;
+    byPhone.set(message.phone, [...(byPhone.get(message.phone) || []), message]);
+  });
+  const isPrimaryOf = (client: Client, phone: string) =>
+    last8(getPrimaryClientPhone(getClientPhones(client))?.number) === last8(phone);
+  const hour = (message: InboxDoc) => uyIso(message.sentAt).slice(0, 16).replace('T', ' ');
+  const chats = [...byPhone.entries()].map(([phone, messages]) => {
+    const sorted = messages.sort((a, b) => +a.sentAt - +b.sentAt);
+    const inbound = sorted.filter((message) => message.direction === 'in');
+    const cards = clients.filter((client) => !client.isNote && getClientPhones(client).some((entry) => last8(entry.number) === last8(phone)));
+    return {
+      own: cards.some((client) => isPrimaryOf(client, phone)),
+      last: +sorted[sorted.length - 1].sentAt,
+      entry: {
+        telefono: phone,
+        nombre_perfil: [...inbound].reverse().find((message) => message.name)?.name || '',
+        ...(cards.length ? { extra_en: clientsByPhone(clients, phone) } : {}),
+        del_cliente: inbound.length,
+        nuestros: sorted.length - inbound.length,
+        ultimo: hour(sorted[sorted.length - 1]),
+        ultimos: sorted.slice(-5).map((message) => ({ ...describe(message), texto: String(message.text || '').slice(0, 200) })),
+      },
+    };
+  }).filter((chat) => !chat.own).sort((a, b) => b.last - a.last);
+  const without = chats.filter((chat) => !chat.entry.extra_en).map((chat) => chat.entry);
+  const extra = chats.filter((chat) => chat.entry.extra_en).map((chat) => chat.entry);
+  return {
+    dias: days,
+    sin_ficha: without.slice(0, limit),
+    numeros_extra: extra.slice(0, limit),
+    total: { sin_ficha: without.length, numeros_extra: extra.length },
   };
 };
 

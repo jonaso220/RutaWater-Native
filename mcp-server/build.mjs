@@ -26,3 +26,5 @@ await build({ ...shared, entryPoints: ['scripts/lista-avisos.ts'], outfile: 'dis
 await build({ ...shared, entryPoints: ['scripts/enviar-avisos.ts'], outfile: 'dist/enviar-avisos.cjs' });
 // Lo corre el vigilante: feriados (visitas que pasan de fecha) y orden de un reparto especial.
 await build({ ...shared, entryPoints: ['scripts/fechas-especiales.ts'], outfile: 'dist/fechas-especiales.cjs' });
+// Escucha del bot de Telegram (launchd la mantiene viva): despierta al vigilante cuando escribe Jonathan.
+await build({ ...shared, entryPoints: ['src/telegramListener.ts'], outfile: 'dist/telegram-escucha.cjs' });

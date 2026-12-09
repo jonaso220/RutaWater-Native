@@ -33,9 +33,11 @@ cp dist/server.cjs "$DEST/server.cjs.tmp"
 mv "$DEST/server.cjs.tmp" "$DEST/server.cjs"
 # Programas que el vigilante corre en cada vuelta, sin Claude: ubicar los pedidos
 # de una vez cargados desde la app, armar o comparar la lista de avisos y mandar
-# los avisos y recordatorios.
-for programa in ordenar-una-vez lista-avisos enviar-avisos fechas-especiales; do
+# los avisos y recordatorios. Y la escucha del bot de Telegram: si ya estaba
+# corriendo, toma la versión nueva recién al reiniciarla
+# (launchctl kickstart -k gui/$(id -u)/com.olivera.rutawater-telegram).
+for programa in ordenar-una-vez lista-avisos enviar-avisos fechas-especiales telegram-escucha; do
   cp "dist/$programa.cjs" "$DEST/$programa.cjs.tmp"
   mv "$DEST/$programa.cjs.tmp" "$DEST/$programa.cjs"
 done
-echo "Instalado en $DEST/server.cjs (más ordenar-una-vez.cjs, lista-avisos.cjs, enviar-avisos.cjs y fechas-especiales.cjs)"
+echo "Instalado en $DEST/server.cjs (más ordenar-una-vez.cjs, lista-avisos.cjs, enviar-avisos.cjs, fechas-especiales.cjs y telegram-escucha.cjs)"

@@ -166,8 +166,8 @@ export const readChat = async (db: Firestore, clients: Client[], phoneInput: str
  * Chats de la bandeja de personas que no tienen tarjeta propia (Jonathan,
  * 8/12/2026: quiere asociarlas al titular como pareja, hijo u otro familiar).
  * «sin_ficha»: el número no está en ninguna ficha. «numeros_extra»: el número
- * está solo como teléfono extra de la ficha de otro (el caso de Luli en la de
- * Lucia Pareja). Del más reciente al más viejo, con el nombre del perfil y lo
+ * está solo como teléfono extra de la ficha de otro (una hija anotada en la
+ * ficha de su madre). Del más reciente al más viejo, con el nombre del perfil y lo
  * último que se dijo. Nunca los excluidos, el negocio ni Aquapura. Solo lectura.
  */
 export const chatsWithoutCard = async (db: Firestore, clients: Client[], days: number, limit: number, now = new Date()) => {

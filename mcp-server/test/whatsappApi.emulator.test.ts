@@ -80,21 +80,21 @@ describeWithEmulator('WhatsApp por la API', () => {
   });
 
   test('chats sin ficha: sin tarjeta o solo como teléfono extra; nunca excluidos, el negocio ni quien tiene ficha propia', async () => {
-    await db.doc('whatsappInbox/luli').set(message('luli', { phone: '59896905510', name: 'Luli', text: 'Hola, soy la hija', sentAt: minutesAgo(5) }));
+    await db.doc('whatsappInbox/hija').set(message('hija', { phone: '59896000001', name: 'Hija', text: 'Hola, soy la hija', sentAt: minutesAgo(5) }));
     await db.doc('whatsappInbox/aviso').set(message('aviso', { phone: '59898000000', name: '', direction: 'out', handled: true, text: 'Mañana pasamos', sentAt: minutesAgo(20 * 60) }));
     await db.doc('whatsappInbox/aqua').set(message('aqua', { phone: '59892684859', name: 'Aquapura', text: 'Recibido' }));
     await db.doc('whatsappInbox/antiguo').set(message('antiguo', { phone: '59897000000', text: 'Del mes pasado', sentAt: minutesAgo(40 * 24 * 60) }));
     const clients = [
       { id: 'rosa', name: 'Rosa Jerez', address: 'Calle 26', freq: 'weekly', phone: '099 123 456', phones: [] },
-      { id: 'lucia', name: 'Lucia Pareja', address: 'Salinas', freq: 'weekly', phone: '099 555 444', phones: [
-        { id: 'a', number: '099 555 444', isPrimary: true }, { id: 'b', number: '096 905 510', isPrimary: false },
+      { id: 'madre', name: 'Cliente Madre', address: 'Calle 30', freq: 'weekly', phone: '099 555 444', phones: [
+        { id: 'a', number: '099 555 444', isPrimary: true }, { id: 'b', number: '096 000 001', isPrimary: false },
       ] },
     ] as any;
     const result = await chatsWithoutCard(db, clients, 30, 40, NOW);
     expect(result.total).toEqual({ sin_ficha: 1, numeros_extra: 1 });
     expect(result.sin_ficha).toMatchObject([{ telefono: '59898000000', nombre_perfil: 'Ana', del_cliente: 1, nuestros: 1, ultimo: '2026-10-22 16:00' }]);
     expect(result.sin_ficha[0].ultimos.map((entry) => entry.texto)).toEqual(['Gracias', 'Mañana pasamos']);
-    expect(result.numeros_extra).toMatchObject([{ telefono: '59896905510', nombre_perfil: 'Luli', extra_en: [{ id: 'lucia', nombre: 'Lucia Pareja' }] }]);
+    expect(result.numeros_extra).toMatchObject([{ telefono: '59896000001', nombre_perfil: 'Hija', extra_en: [{ id: 'madre', nombre: 'Cliente Madre' }] }]);
     expect((await chatsWithoutCard(db, clients, 30, 40, new Date(NOW.getTime() + 45 * 24 * 3600e3))).total).toEqual({ sin_ficha: 0, numeros_extra: 0 });
   });
 

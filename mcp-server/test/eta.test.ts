@@ -1,0 +1,87 @@
+// Hora estimada de pasada: manejo por calles + atención por parada, sin red.
+import { arrivalWindow, drivingLegs, estimateArrival, SERVICE_MINUTES } from '../src/eta';
+
+const at = (n: number) => ({ lat: -34.8 - n * 0.01, lng: -55.9 });
+const stops = [0, 1, 2, 3].map((n) => ({ id: `c${n}`, name: `Cliente ${n}`, point: at(n) }));
+
+// Cada tramo: 10 min y 5 km, salvo que se pida otra cosa.
+const streets = (seconds = 600) => (async (_url: string, init: any) => {
+  const points = JSON.parse(init.body).coordinates.length;
+  return {
+    ok: true,
+    json: async () => ({ routes: [{ segments: Array.from({ length: points - 1 }, () => ({ duration: seconds, distance: 5000 })) }] }),
+  };
+}) as unknown as typeof fetch;
+const down = (async () => { throw new Error('sin red'); }) as unknown as typeof fetch;
+
+describe('hora estimada de pasada', () => {
+  test('antes del reparto: desde el primer cliente, manejo + atención', async () => {
+    const result = await estimateArrival(stops, 'c3', { minutes: 470, point: null, nowMinutes: null }, { key: 'k', fetchImpl: streets() });
+    // 7:50 + 3 tramos de 10 min + 3 paradas de atención.
+    expect(result).toMatchObject({
+      paradas_antes: 3, minutos_manejo: 30, km_manejo: 15, minutos_atencion: 3 * SERVICE_MINUTES,
+      llegada_estimada: '08:29', franja: { desde: '08:00', hasta: '09:00' }, calculo: 'calles', sin_coordenadas: [],
+    });
+    expect(result.texto).toBe('Calculamos pasar entre las 8 y las 9, más o menos');
+  });
+
+  test('el primero del día no suma nada', async () => {
+    const result = await estimateArrival(stops, 'c0', { minutes: 470, point: null, nowMinutes: null }, { key: 'k', fetchImpl: down });
+    expect(result).toMatchObject({ paradas_antes: 0, minutos_manejo: 0, llegada_estimada: '07:50', calculo: 'calles' });
+  });
+
+  test('durante el reparto: desde el último Listo, y si viene atrasado, desde ahora', async () => {
+    const start = { minutes: 600, point: at(-1), nowMinutes: 605 };
+    const onTime = await estimateArrival(stops, 'c1', start, { key: 'k', fetchImpl: streets() });
+    // 10:00 + 2 tramos + 1 atención = 10:23.
+    expect(onTime.llegada_estimada).toBe('10:23');
+    expect(onTime.franja).toEqual({ desde: '10:00', hasta: '11:00' });
+    const late = await estimateArrival(stops, 'c1', { ...start, nowMinutes: 640 }, { key: 'k', fetchImpl: streets() });
+    // A las 10:40 todavía no marcó la primera (tocaba 10:10): 30 min de atraso.
+    expect(late.llegada_estimada).toBe('10:53');
+  });
+
+  test('sin servicio de calles calcula en línea recta y lo dice', async () => {
+    const result = await estimateArrival(stops, 'c2', { minutes: 470, point: null, nowMinutes: null }, { key: 'k', fetchImpl: down });
+    expect(result.calculo).toBe('linea_recta');
+    expect(result.problema_calles).toBe('sin red');
+    expect(result.minutos_manejo).toBeGreaterThan(4);
+    const noKey = await estimateArrival(stops, 'c2', { minutes: 470, point: null, nowMinutes: null }, { key: '', fetchImpl: streets() });
+    expect(noKey).toMatchObject({ calculo: 'linea_recta', problema_calles: 'falta la clave de OpenRouteService' });
+  });
+
+  test('una parada sin coordenadas suma su atención y queda avisada', async () => {
+    const holed = stops.map((stop, i) => (i === 1 ? { ...stop, point: null } : stop));
+    const result = await estimateArrival(holed, 'c3', { minutes: 470, point: null, nowMinutes: null }, { key: 'k', fetchImpl: streets() });
+    expect(result).toMatchObject({ paradas_antes: 3, minutos_manejo: 20, minutos_atencion: 9, sin_coordenadas: [{ id: 'c1', nombre: 'Cliente 1' }] });
+  });
+
+  test('más de 50 puntos van en tandas; dos paradas en el mismo lugar no manejan', async () => {
+    const calls: number[] = [];
+    const counting = (async (_url: string, init: any) => {
+      const points = JSON.parse(init.body).coordinates.length;
+      calls.push(points);
+      return { ok: true, json: async () => ({ routes: [{ segments: Array.from({ length: points - 1 }, () => ({ duration: 60, distance: 500 })) }] }) };
+    }) as unknown as typeof fetch;
+    const many = Array.from({ length: 120 }, (_, n) => at(n));
+    many.splice(10, 0, many[10]);
+    const { legs, method } = await drivingLegs(many, 'k', counting);
+    expect(calls).toEqual([50, 50, 22]);
+    expect(legs).toHaveLength(120);
+    expect(legs[10]).toEqual({ seconds: 0, meters: 0 });
+    expect(legs.reduce((sum, leg) => sum + leg.seconds, 0)).toBe(119 * 60);
+    expect(method).toBe('calles');
+  });
+
+  test('franja de una hora: media hora antes y media después, sin empezar en el pasado', () => {
+    expect(arrivalWindow(9 * 60, null)).toEqual({ from: 510, to: 570 });
+    expect(arrivalWindow(11 * 60 + 40, 8 * 60)).toEqual({ from: 660, to: 720 });
+    expect(arrivalWindow(10 * 60 + 20, 10 * 60 + 5)).toEqual({ from: 600, to: 660 });
+    expect(arrivalWindow(10 * 60 + 12, 10 * 60 + 10)).toEqual({ from: 600, to: 660 });
+  });
+
+  test('si el cliente no está entre las pendientes, falla', async () => {
+    await expect(estimateArrival(stops, 'otro', { minutes: 470, point: null, nowMinutes: null }, { key: 'k', fetchImpl: streets() }))
+      .rejects.toThrow('no está entre las visitas pendientes');
+  });
+});

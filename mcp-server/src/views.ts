@@ -341,7 +341,7 @@ export interface PositionSuggestion {
  * una ubicación, valen solo sus coordenadas: sin ellas no se usa el punto de
  * otra ubicación de la ficha (la sugerencia saldría en el lugar equivocado).
  */
-const dayCoordinates = (client: Client, day: string): Coordinates | null => {
+export const dayCoordinates = (client: Client, day: string): Coordinates | null => {
   const chosenId = sanitizeAddressByDay(client.addressByDay)[day];
   const chosen = chosenId ? getClientAddresses(client).find((location) => location.id === chosenId) : undefined;
   return chosen ? clientCoordinates({ lat: chosen.lat || '', lng: chosen.lng || '' }) : clientCoordinates(client);

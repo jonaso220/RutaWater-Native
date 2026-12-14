@@ -56,6 +56,8 @@ const transport = new StdioClientTransport({
     ...process.env, RUTAWATER_UID: 'smoke', FIREBASE_PROJECT_ID: 'demo-rutawater', RUTAWATER_MCP_AUDIT: auditPath,
     RUTAWATER_MCP_CARGAS_DIR: path.join(path.dirname(auditPath), 'cargas'),
     RUTAWATER_TAREAS: path.join(path.dirname(auditPath), 'tareas.json'),
+    // Sin clave del servicio de calles: estimar_hora calcula en línea recta, sin red.
+    RUTAWATER_ORS_KEY: '', RUTAWATER_ORS_KEY_FILE: path.join(path.dirname(auditPath), 'sin-ors.key'),
   },
   stderr: 'inherit',
 });
@@ -162,6 +164,21 @@ assert.deepEqual(moved.despues, { dia: day, posicion: 2, anterior: 'Héctor Murg
 await new Promise((resolve) => setTimeout(resolve, 200));
 const reordered = await call('agenda_del_dia', { fecha: 'mañana' });
 assert.deepEqual(reordered.repartos[0].clientes.map((c) => c.nombre), ['Héctor Murgo', 'Sulay Fernandez', 'Nilda Pérez']);
+
+// Hora de pasada: «si hago el primero a las 8», hasta el último del día y hasta un cliente.
+const lastStop = await call('estimar_hora', { fecha: 'mañana', hora_inicio: '08:00' });
+assert.equal(lastStop.nombre, 'Nilda Pérez');
+assert.equal(lastStop.es_el_ultimo, true);
+assert.equal(lastStop.paradas_antes, 2);
+assert.equal(lastStop.minutos_atencion, 6);
+assert.equal(lastStop.calculo, 'linea_recta');
+assert.match(lastStop.llegada_estimada, /^08:1[5-7]$/);
+assert.deepEqual(lastStop.franja, { desde: '08:00', hasta: '09:00' });
+assert.match(lastStop.para_jonathan, /^Nilda Pérez: 08:1\d \(2 paradas antes/);
+const secondStop = await call('estimar_hora', { cliente_id: 'c2', fecha: 'mañana' });
+assert.equal(secondStop.paradas_antes, 1);
+assert.match(secondStop.llegada_estimada, /^07:5[7-9]$/);
+assert.match(secondStop.salida, /^llega al primer cliente \(Héctor Murgo\) a las 07:50$/);
 
 const note = await call('crear_nota_del_dia', { fecha: 'mañana', texto: 'Llevar cambio' });
 assert.equal((await call('crear_nota_del_dia', { fecha: 'mañana', texto: 'Llevar cambio' })).cambiado, false);

@@ -46,7 +46,7 @@ const INSTRUCTIONS = `Acceso directo a RutaWater (reparto de agua) de la cuenta 
 - adelantar_visita trae la próxima visita de un cliente con frecuencia a una fecha más cercana del mismo día (como cambiar la fecha de inicio en Editar cliente).
 - agendar_una_vez agenda una visita de una vez con sus productos (como Directorio → Agendar → Una vez): una ficha de directorio pasa a ser esa visita; a un cliente que ya está en agenda se le agrega otra ficha sin tocar la suya. La ficha de la visita queda sin nota ni estrella, como en la app. Si ya tiene visita ese día no agrega otra. Queda primera del día, salvo con ubicar=true: entonces va donde indica sugerir_posicion.
 - sugerir_posicion calcula dónde conviene una ficha en el recorrido de una fecha: entre las dos paradas consecutivas donde menos desvío agrega en línea recta. Si al cliente o a alguna parada le faltan coordenadas no sugiere nada y dice cuáles faltan.
-- estimar_hora calcula a qué hora pasa el reparto por un cliente en una fecha: manejo por calles entre las paradas que faltan antes de él más 3 minutos de atención en cada una, desde el último Listo de hoy o desde el primer cliente (7:50). Devuelve la franja lista para decirle al cliente. Solo lectura.
+- estimar_hora calcula a qué hora pasa el reparto por un cliente en una fecha: manejo por calles entre las paradas que faltan antes de él más 3 minutos de atención en cada una, desde el último Listo de hoy o desde el primer cliente (7:50). Al cliente se le dice la franja de una hora (texto); a Jonathan, la hora exacta (para_jonathan). Con hora_inicio calcula «si hago el primero a las X»; sin cliente_id, hasta el último del día. Solo lectura.
 - cambiar_posicion mueve una ficha al número indicado de la lista de ese día (como «Cambiar posición» en la tarjeta).
 - cambiar_frecuencia cambia semanal/quincenal/cada 3 semanas/mensual manteniendo los días (como Editar cliente).
 - cambiar_fecha pasa la próxima visita a otra fecha, antes o después (como la fecha de inicio de Editar cliente), y opcionalmente cambia la frecuencia en la misma llamada. Si la fecha cae otro día de semana, un cliente de un solo día o un pedido de una vez pasa a ese día (con ubicar=true, donde indica sugerir_posicion).
@@ -317,18 +317,33 @@ export const registerTools = (server: McpServer, store: Store, config: ServerCon
 
   server.registerTool('estimar_hora', {
     title: 'Estimar hora de pasada',
-    description: 'A qué hora pasa el reparto por un cliente en una fecha, para contestar «¿a qué hora pasan?». Recorre las visitas pendientes de esa fecha en el orden del reparto hasta el cliente y suma el manejo por calles entre una y otra (OpenRouteService) más 3 minutos de atención por parada. Hoy, con el reparto empezado, sale del último cliente que la app marcó Listo y de su hora (si viene atrasado, desde ahora); si todavía no empezó, o para otra fecha, llega al primer cliente a las 7:50. Devuelve paradas_antes, minutos_manejo, km_manejo, llegada_estimada, franja (una hora: media hora antes y media después de la llegada redondeada a media hora) y texto, la frase para el cliente: decirle la franja, nunca llegada_estimada. calculo dice si fue por calles o, si el servicio falló, en línea recta (menos preciso). sin_coordenadas lista las paradas que no sumaron manejo. Falla si el cliente no tiene visita pendiente esa fecha. Solo lectura.',
+    description: 'A qué hora pasa el reparto por un cliente en una fecha. Recorre las visitas pendientes de esa fecha en el orden del reparto hasta el cliente y suma el manejo por calles entre una y otra (OpenRouteService) más 3 minutos de atención por parada. Hoy, con el reparto empezado, sale del último cliente que la app marcó Listo y de su hora (si viene atrasado, desde ahora); si todavía no empezó, o para otra fecha, llega al primer cliente a las 7:50. Con hora_inicio («08:15») supone que el primer cliente pendiente se hace a esa hora, sin mirar el último Listo ni la hora actual: para «si arranco a las X, ¿a qué hora llego a…?». Sin cliente_id calcula hasta el último cliente del día («¿a qué hora hago el último?»). Devuelve paradas_antes, minutos_manejo, km_manejo, llegada_estimada, franja (una hora: media hora antes y media después de la llegada redondeada a media hora), texto y para_jonathan. A UN CLIENTE se le dice solo la franja (texto), nunca llegada_estimada. A JONATHAN se le da la hora exacta (para_jonathan): él asume el margen de error. calculo dice si fue por calles o, si el servicio falló, en línea recta (menos preciso). sin_coordenadas lista las paradas que no sumaron manejo. Falla si el cliente no tiene visita pendiente esa fecha. Solo lectura.',
     inputSchema: {
-      cliente_id: z.string().min(1).describe('Id de la ficha que figura en agenda_del_dia de esa fecha'),
+      cliente_id: z.string().min(1).optional().describe('Id de la ficha que figura en agenda_del_dia de esa fecha; sin él, el último cliente del día'),
       fecha: z.string().describe('aaaa-mm-dd, «hoy» o «mañana»'),
+      hora_inicio: z.string().regex(/^([01]?\d|2[0-3]):[0-5]\d$/).optional().describe('hh:mm a la que se hace el primer cliente pendiente (solo cuando Jonathan lo plantea)'),
+      reparto: z.string().optional().describe('Id o nombre del reparto, solo sin cliente_id; por defecto el primero'),
     },
     annotations: { readOnlyHint: true },
-  }, handle(async ({ cliente_id, fecha }: { cliente_id: string; fecha: string }) => {
+  }, handle(async ({ cliente_id, fecha, hora_inicio, reparto }: { cliente_id?: string; fecha: string; hora_inicio?: string; reparto?: string }) => {
     const date = resolveDate(fecha);
-    const { client, route, all } = await findClient(cliente_id);
+    const hhmm = (minutes: number) => `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
+    let route: Route;
+    let all: Client[];
+    let targetId = cliente_id;
+    if (cliente_id) {
+      ({ route, all } = await findClient(cliente_id));
+    } else {
+      [route] = await routesFor(reparto);
+      all = await store.getClients(route);
+    }
     const entries = agendaFor(all, date).filter((entry) => !entry.client.isNote);
-    if (!entries.some((entry) => entry.client.id === client.id)) {
-      throw new Error(`${client.name || 'El cliente'} no tiene una visita pendiente el ${date} (ya está en Listo o no le toca): no hay hora para estimar.`);
+    if (!entries.length) throw new Error(`No hay visitas pendientes el ${date} en «${route.name}».`);
+    if (!targetId) targetId = entries[entries.length - 1].client.id;
+    const target = entries.find((entry) => entry.client.id === targetId)?.client;
+    if (!target) {
+      const client = all.find((candidate) => candidate.id === targetId);
+      throw new Error(`${client?.name || 'El cliente'} no tiene una visita pendiente el ${date} (ya está en Listo o no le toca): no hay hora para estimar.`);
     }
     const stops = entries.map((entry) => ({
       id: entry.client.id, name: entry.client.name || '', point: dayCoordinates(entry.client, weekdayOf(entry.occurrence)),
@@ -336,9 +351,17 @@ export const registerTools = (server: McpServer, store: Store, config: ServerCon
     const isToday = date === todayKey();
     const now = new Date();
     const nowMinutes = now.getHours() * 60 + now.getMinutes();
-    let start = { minutes: isToday ? Math.max(nowMinutes, START_MINUTES) : START_MINUTES, point: null as { lat: number; lng: number } | null, nowMinutes: isToday ? nowMinutes : null };
-    let salida = `llega al primer cliente (${stops[0].name}) a las ${String(Math.floor(start.minutes / 60)).padStart(2, '0')}:${String(start.minutes % 60).padStart(2, '0')}`;
-    if (isToday) {
+    let start: { minutes: number; point: { lat: number; lng: number } | null; nowMinutes: number | null };
+    let salida: string;
+    if (hora_inicio) {
+      const [hours, mins] = hora_inicio.split(':').map(Number);
+      start = { minutes: hours * 60 + mins, point: null, nowMinutes: null };
+      salida = `supuesto: primer cliente (${stops[0].name}) a las ${hhmm(start.minutes)}`;
+    } else {
+      start = { minutes: isToday ? Math.max(nowMinutes, START_MINUTES) : START_MINUTES, point: null, nowMinutes: isToday ? nowMinutes : null };
+      salida = `llega al primer cliente (${stops[0].name}) a las ${hhmm(start.minutes)}`;
+    }
+    if (isToday && !hora_inicio) {
       // Último Listo de hoy marcado desde la app: ahí estaba el camión a esa hora.
       // Los que marca el asistente («no necesito») no dicen dónde está.
       const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
@@ -356,12 +379,16 @@ export const registerTools = (server: McpServer, store: Store, config: ServerCon
       if (last && point) {
         const at = new Date(last.at);
         start = { minutes: at.getHours() * 60 + at.getMinutes(), point, nowMinutes };
-        salida = `último Listo: ${last.name} a las ${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`;
+        salida = `último Listo: ${last.name} a las ${hhmm(start.minutes)}`;
       }
     }
+    const estimate = await estimateArrival(stops, target.id, start);
+    const km = String(estimate.km_manejo).replace('.', ',');
     return {
-      cliente_id: client.id, nombre: client.name, reparto: route.name, fecha: date, dia: weekdayOf(date),
-      salida, ...(await estimateArrival(stops, client.id, start)),
+      cliente_id: target.id, nombre: target.name, es_el_ultimo: stops[stops.length - 1].id === target.id,
+      reparto: route.name, fecha: date, dia: weekdayOf(date), visitas_pendientes: stops.length,
+      salida, ...estimate,
+      para_jonathan: `${target.name || 'El cliente'}: ${estimate.llegada_estimada} (${estimate.paradas_antes} paradas antes, ${estimate.minutos_manejo} min de manejo, ${km} km; ${salida})`,
     };
   }));
 

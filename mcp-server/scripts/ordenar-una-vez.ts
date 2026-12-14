@@ -25,6 +25,7 @@ import { onceKey, onceNotice, orderOnceVisits, OnceResult } from '../src/onceOrd
 import { ReadBudget, setReadBudget } from '../src/readBudget';
 import { scopeQueries, Store } from '../src/store';
 import { notifyJonathan } from '../src/telegram';
+import { restoreDueOrders } from '../src/tempOrder';
 import { addDays, todayKey, weekdayOf } from '../src/views';
 
 interface Seen { cuando: string; como: string; nombre: string; fecha: string; actualizado?: string }
@@ -89,6 +90,23 @@ const main = async () => {
   const today = todayKey();
   const last = addDays(today, DAYS);
   const now = Date.now();
+
+  // Órdenes especiales de una fecha aplicados desde el mapa: pasada la fecha,
+  // la lista de ese día vuelve al orden habitual (un documento leído por vuelta).
+  try {
+    for (const back of await restoreDueOrders(db, account, today, dryRun)) {
+      const line = `orden especial del ${back.fecha} (${back.dia}, ${back.reparto}): ${dryRun ? 'volverían' : 'volvieron'} al orden habitual ${back.fichas_vueltas} fichas; ${back.fichas_movidas_despues} movidas después quedan como están`;
+      if (dryRun) { console.log(line); continue; }
+      log(line);
+      appendAudit(config.auditPath, {
+        tool: 'orden_habitual', origen: 'vigilante: pasó la fecha de un orden especial del mapa',
+        args: { fecha: back.fecha, dia: back.dia }, reparto: back.reparto,
+        despues: { fichas_vueltas: back.fichas_vueltas, fichas_movidas_despues: back.fichas_movidas_despues },
+      });
+    }
+  } catch (error) {
+    log(`orden especial del mapa: no se pudo volver al habitual — ${error instanceof Error ? error.message : String(error)}`);
+  }
 
   // Lectura chica: solo las fichas de una vez.
   const updated = new Map<string, number>();

@@ -188,6 +188,11 @@ await db.doc('settings/smoke').set({ mapStart: { from: 'base', depot: { lat: -34
 const fromBase = await call('estimar_hora', { cliente_id: 'c2', fecha: 'mañana' });
 assert.match(fromBase.salida, /^sale de la base a las 08:30/);
 assert.match(fromBase.llegada_estimada, /^08:4[1-5]$/);
+await db.doc('settings/smoke').set({ mapStart: { arriveBy: { [day]: { c2: '10:00' } } } }, { merge: true });
+const requested = await call('estimar_hora', { cliente_id: 'c2', fecha: 'mañana' });
+assert.equal(requested.hora_pedida, '10:00');
+assert.deepEqual(requested.franja, { desde: '09:30', hasta: '10:30' });
+assert.match(requested.para_jonathan, /hora pedida en el mapa 10:00; por el orden actual llegás 08:4\d/);
 
 const note = await call('crear_nota_del_dia', { fecha: 'mañana', texto: 'Llevar cambio' });
 assert.equal((await call('crear_nota_del_dia', { fecha: 'mañana', texto: 'Llevar cambio' })).cambiado, false);

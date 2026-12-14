@@ -19,7 +19,7 @@ import { askClaude } from './claudeHelper';
 import { buildNoticeList, NoticeList } from './noticeList';
 import { readNoticeRules, readProgress, readSpecialDates, setNoticeException } from './noticeFiles';
 import { saveContact } from './contacts';
-import { estimateArrival, MAP_START_FIELD, plannedStart } from './eta';
+import { estimateArrival, MAP_START_FIELD, plannedStart, requestedArrival, withRequestedArrival } from './eta';
 import { DELIVERIES_COLLECTION } from '../../src/utils/deliveryRecords';
 import { scopeQueries } from './store';
 import { mergeClients, undoMerge } from './merge';
@@ -317,7 +317,7 @@ export const registerTools = (server: McpServer, store: Store, config: ServerCon
 
   server.registerTool('estimar_hora', {
     title: 'Estimar hora de pasada',
-    description: 'A qué hora pasa el reparto por un cliente en una fecha. Recorre las visitas pendientes de esa fecha en el orden del reparto hasta el cliente y suma el manejo por calles entre una y otra (OpenRouteService) más 3 minutos de atención por parada. Hoy, con el reparto empezado, sale del último cliente que la app marcó Listo y de su hora (si viene atrasado, desde ahora); si todavía no empezó, o para otra fecha, usa la hora de inicio de ese día de semana que Jonathan carga en el Mapa del reparto (la del primer cliente o la de salida de la base; 7:50 si no cargó ninguna). Con hora_inicio («08:15») supone que el primer cliente pendiente se hace a esa hora, sin mirar el último Listo ni la hora actual: para «si arranco a las X, ¿a qué hora llego a…?». Sin cliente_id calcula hasta el último cliente del día («¿a qué hora hago el último?»). Devuelve paradas_antes, minutos_manejo, km_manejo, llegada_estimada, franja (una hora: media hora antes y media después de la llegada redondeada a media hora), texto y para_jonathan. A UN CLIENTE se le dice solo la franja (texto), nunca llegada_estimada. A JONATHAN se le da la hora exacta (para_jonathan): él asume el margen de error. calculo dice si fue por calles o, si el servicio falló, en línea recta (menos preciso). sin_coordenadas lista las paradas que no sumaron manejo. Falla si el cliente no tiene visita pendiente esa fecha. Solo lectura.',
+    description: 'A qué hora pasa el reparto por un cliente en una fecha. Recorre las visitas pendientes de esa fecha en el orden del reparto hasta el cliente y suma el manejo por calles entre una y otra (OpenRouteService) más 3 minutos de atención por parada. Hoy, con el reparto empezado, sale del último cliente que la app marcó Listo y de su hora (si viene atrasado, desde ahora); si todavía no empezó, o para otra fecha, usa la hora de inicio de ese día de semana que Jonathan carga en el Mapa del reparto (la del primer cliente o la de salida de la base; 7:50 si no cargó ninguna). Con hora_inicio («08:15») supone que el primer cliente pendiente se hace a esa hora, sin mirar el último Listo ni la hora actual: para «si arranco a las X, ¿a qué hora llego a…?». Sin cliente_id calcula hasta el último cliente del día («¿a qué hora hago el último?»). Devuelve paradas_antes, minutos_manejo, km_manejo, llegada_estimada, franja (una hora: media hora antes y media después de la llegada redondeada a media hora), texto y para_jonathan. Si Jonathan marcó en el mapa a qué hora tiene que llegar a ese cliente ese día de semana, devuelve además hora_pedida y desvio_minutos (cuánto se aparta la llegada del recorrido), y la franja y el texto van alrededor de la hora pedida. A UN CLIENTE se le dice solo la franja (texto), nunca llegada_estimada. A JONATHAN se le da la hora exacta (para_jonathan): él asume el margen de error. calculo dice si fue por calles o, si el servicio falló, en línea recta (menos preciso). sin_coordenadas lista las paradas que no sumaron manejo. Falla si el cliente no tiene visita pendiente esa fecha. Solo lectura.',
     inputSchema: {
       cliente_id: z.string().min(1).optional().describe('Id de la ficha que figura en agenda_del_dia de esa fecha; sin él, el último cliente del día'),
       fecha: z.string().describe('aaaa-mm-dd, «hoy» o «mañana»'),
@@ -351,6 +351,8 @@ export const registerTools = (server: McpServer, store: Store, config: ServerCon
     const isToday = date === todayKey();
     const now = new Date();
     const nowMinutes = now.getHours() * 60 + now.getMinutes();
+    // Lo que Jonathan carga en el Mapa del reparto: hora de inicio por día, base y horas pedidas.
+    const mapStart = ((await store.db.collection('settings').doc((await store.getAccount()).settingsDocId).get()).data() || {})[MAP_START_FIELD];
     let start: { minutes: number; point: { lat: number; lng: number } | null; nowMinutes: number | null };
     let salida: string;
     if (hora_inicio) {
@@ -359,9 +361,7 @@ export const registerTools = (server: McpServer, store: Store, config: ServerCon
       salida = `supuesto: primer cliente (${stops[0].name}) a las ${hhmm(start.minutes)}`;
     } else {
       // Hora de inicio de ese día de semana, la que Jonathan carga en el mapa (7:50 si no cargó).
-      const account = await store.getAccount();
-      const settings = (await store.db.collection('settings').doc(account.settingsDocId).get()).data() || {};
-      const planned = plannedStart(settings[MAP_START_FIELD], weekdayOf(date));
+      const planned = plannedStart(mapStart, weekdayOf(date));
       start = { minutes: isToday ? Math.max(nowMinutes, planned.minutes) : planned.minutes, point: planned.point, nowMinutes: isToday ? nowMinutes : null };
       const source = planned.fromMap ? `hora de los ${weekdayOf(date).toLowerCase()} en el mapa` : 'hora de fábrica';
       salida = planned.point
@@ -389,13 +389,19 @@ export const registerTools = (server: McpServer, store: Store, config: ServerCon
         salida = `último Listo: ${last.name} a las ${hhmm(start.minutes)}`;
       }
     }
-    const estimate = await estimateArrival(stops, target.id, start);
+    const byRoute = await estimateArrival(stops, target.id, start);
+    // Hora a la que Jonathan marcó en el mapa que tiene que llegar a este cliente ese día de semana.
+    const requested = requestedArrival(mapStart, weekdayOf(date), target.id);
+    const estimate = requested === null ? byRoute : withRequestedArrival(byRoute, requested, isToday ? nowMinutes : null);
     const km = String(estimate.km_manejo).replace('.', ',');
+    const detail = `${estimate.paradas_antes} paradas antes, ${estimate.minutos_manejo} min de manejo, ${km} km; ${salida}`;
     return {
       cliente_id: target.id, nombre: target.name, es_el_ultimo: stops[stops.length - 1].id === target.id,
       reparto: route.name, fecha: date, dia: weekdayOf(date), visitas_pendientes: stops.length,
       salida, ...estimate,
-      para_jonathan: `${target.name || 'El cliente'}: ${estimate.llegada_estimada} (${estimate.paradas_antes} paradas antes, ${estimate.minutos_manejo} min de manejo, ${km} km; ${salida})`,
+      para_jonathan: requested === null
+        ? `${target.name || 'El cliente'}: ${estimate.llegada_estimada} (${detail})`
+        : `${target.name || 'El cliente'}: hora pedida en el mapa ${hhmm(requested)}; por el orden actual llegás ${estimate.llegada_estimada} (${detail})`,
     };
   }));
 

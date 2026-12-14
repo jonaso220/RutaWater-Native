@@ -48,6 +48,34 @@ export const plannedStart = (mapStart: unknown, weekday: string): PlannedStart =
   };
 };
 
+/**
+ * Hora a la que Jonathan tiene que llegar a un cliente ese día de semana, si
+ * la marcó en el mapa (`mapStart.arriveBy.<día>.<ficha>` = '10:00'); null si no.
+ */
+export const requestedArrival = (mapStart: unknown, weekday: string, clientId: string): number | null => {
+  const value = (mapStart && typeof mapStart === 'object' ? mapStart : {}) as Record<string, any>;
+  const text = value.arriveBy?.[weekday]?.[clientId];
+  const match = typeof text === 'string' ? /^([01]\d|2[0-3]):([0-5]\d)$/.exec(text) : null;
+  return match ? Number(match[1]) * 60 + Number(match[2]) : null;
+};
+
+/**
+ * Con hora pedida, al cliente se le contesta alrededor de esa hora (es a la
+ * que Jonathan se comprometió) y no de la que sale del recorrido; la del
+ * recorrido queda en llegada_estimada y la diferencia en desvio_minutos.
+ */
+export const withRequestedArrival = (estimate: EtaResult, requested: number, nowMinutes: number | null) => {
+  const window = arrivalWindow(requested, nowMinutes);
+  const [hours, mins] = estimate.llegada_estimada.split(':').map(Number);
+  return {
+    ...estimate,
+    hora_pedida: clock(requested),
+    desvio_minutos: hours * 60 + mins - requested,
+    franja: { desde: clock(window.from), hasta: clock(window.to) },
+    texto: `Calculamos pasar entre ${spoken(window.from)} y ${spoken(window.to)}, más o menos`,
+  };
+};
+
 /** El plan gratis acepta hasta 50 puntos por pedido. */
 const MAX_WAYPOINTS = 50;
 const URL_DIRECTIONS = 'https://api.heigit.org/openrouteservice/v2/directions/driving-car/json';

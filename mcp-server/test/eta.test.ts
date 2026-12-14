@@ -1,5 +1,7 @@
 // Hora estimada de pasada: manejo por calles + atención por parada, sin red.
-import { arrivalWindow, drivingLegs, estimateArrival, plannedStart, SERVICE_MINUTES, START_MINUTES } from '../src/eta';
+import {
+  arrivalWindow, drivingLegs, estimateArrival, plannedStart, requestedArrival, SERVICE_MINUTES, START_MINUTES, withRequestedArrival,
+} from '../src/eta';
 
 const at = (n: number) => ({ lat: -34.8 - n * 0.01, lng: -55.9 });
 const stops = [0, 1, 2, 3].map((n) => ({ id: `c${n}`, name: `Cliente ${n}`, point: at(n) }));
@@ -94,6 +96,20 @@ describe('hora estimada de pasada', () => {
     const planned = plannedStart(mapStart, 'Martes');
     const result = await estimateArrival(stops, 'c1', { minutes: planned.minutes, point: planned.point, nowMinutes: null }, { key: 'k', fetchImpl: streets() });
     expect(result).toMatchObject({ paradas_antes: 1, minutos_manejo: 20, llegada_estimada: '08:38' });
+  });
+
+  test('hora pedida en el mapa: la franja va alrededor de esa hora', async () => {
+    const mapStart = { arriveBy: { Martes: { c3: '11:00', c1: 'mal' } } };
+    expect(requestedArrival(mapStart, 'Martes', 'c3')).toBe(660);
+    expect(requestedArrival(mapStart, 'Martes', 'c1')).toBeNull();
+    expect(requestedArrival(mapStart, 'Jueves', 'c3')).toBeNull();
+    expect(requestedArrival(undefined, 'Martes', 'c3')).toBeNull();
+    const byRoute = await estimateArrival(stops, 'c3', { minutes: 470, point: null, nowMinutes: null }, { key: 'k', fetchImpl: streets() });
+    const result = withRequestedArrival(byRoute, 660, null);
+    expect(result).toMatchObject({
+      llegada_estimada: '08:29', hora_pedida: '11:00', desvio_minutos: -151,
+      franja: { desde: '10:30', hasta: '11:30' }, texto: 'Calculamos pasar entre las 10:30 y las 11:30, más o menos',
+    });
   });
 
   test('si el cliente no está entre las pendientes, falla', async () => {

@@ -17,6 +17,37 @@ import type { Coordinates } from '../../src/utils/geo';
 export const SERVICE_MINUTES = 3;
 /** Hora a la que llega al primer cliente cuando el reparto todavía no empezó. */
 export const START_MINUTES = 7 * 60 + 50;
+/**
+ * Hora de inicio que Jonathan carga en el Mapa del reparto (14/12/2026):
+ * `settings/<cuenta>.mapStart` = { times: { Martes: '08:15' }, from: 'first' |
+ * 'base', depot: { lat, lng } }. Una hora por día de semana; es la del primer
+ * cliente o, con `from: 'base'` y la base fijada, la de salida de la base (y
+ * entonces se suma el manejo hasta el primer cliente).
+ */
+export const MAP_START_FIELD = 'mapStart';
+
+export interface PlannedStart {
+  minutes: number;
+  /** La base, si la hora es la de salida de la base; null si es la del primer cliente. */
+  point: Coordinates | null;
+  /** La hora salió del mapa para ese día (si no, es la de fábrica, 7:50). */
+  fromMap: boolean;
+}
+
+export const plannedStart = (mapStart: unknown, weekday: string): PlannedStart => {
+  const value = (mapStart && typeof mapStart === 'object' ? mapStart : {}) as Record<string, any>;
+  const text = value.times && typeof value.times === 'object' ? value.times[weekday] : undefined;
+  const match = typeof text === 'string' ? /^([01]\d|2[0-3]):([0-5]\d)$/.exec(text) : null;
+  const depot = value.depot;
+  const hasDepot = !!depot && Number.isFinite(depot.lat) && Number.isFinite(depot.lng)
+    && Math.abs(depot.lat) <= 90 && Math.abs(depot.lng) <= 180;
+  return {
+    minutes: match ? Number(match[1]) * 60 + Number(match[2]) : START_MINUTES,
+    point: value.from === 'base' && hasDepot ? { lat: depot.lat, lng: depot.lng } : null,
+    fromMap: !!match,
+  };
+};
+
 /** El plan gratis acepta hasta 50 puntos por pedido. */
 const MAX_WAYPOINTS = 50;
 const URL_DIRECTIONS = 'https://api.heigit.org/openrouteservice/v2/directions/driving-car/json';

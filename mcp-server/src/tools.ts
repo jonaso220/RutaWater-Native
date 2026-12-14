@@ -19,7 +19,7 @@ import { askClaude } from './claudeHelper';
 import { buildNoticeList, NoticeList } from './noticeList';
 import { readNoticeRules, readProgress, readSpecialDates, setNoticeException } from './noticeFiles';
 import { saveContact } from './contacts';
-import { estimateArrival, START_MINUTES } from './eta';
+import { estimateArrival, MAP_START_FIELD, plannedStart } from './eta';
 import { DELIVERIES_COLLECTION } from '../../src/utils/deliveryRecords';
 import { scopeQueries } from './store';
 import { mergeClients, undoMerge } from './merge';
@@ -46,7 +46,7 @@ const INSTRUCTIONS = `Acceso directo a RutaWater (reparto de agua) de la cuenta 
 - adelantar_visita trae la próxima visita de un cliente con frecuencia a una fecha más cercana del mismo día (como cambiar la fecha de inicio en Editar cliente).
 - agendar_una_vez agenda una visita de una vez con sus productos (como Directorio → Agendar → Una vez): una ficha de directorio pasa a ser esa visita; a un cliente que ya está en agenda se le agrega otra ficha sin tocar la suya. La ficha de la visita queda sin nota ni estrella, como en la app. Si ya tiene visita ese día no agrega otra. Queda primera del día, salvo con ubicar=true: entonces va donde indica sugerir_posicion.
 - sugerir_posicion calcula dónde conviene una ficha en el recorrido de una fecha: entre las dos paradas consecutivas donde menos desvío agrega en línea recta. Si al cliente o a alguna parada le faltan coordenadas no sugiere nada y dice cuáles faltan.
-- estimar_hora calcula a qué hora pasa el reparto por un cliente en una fecha: manejo por calles entre las paradas que faltan antes de él más 3 minutos de atención en cada una, desde el último Listo de hoy o desde el primer cliente (7:50). Al cliente se le dice la franja de una hora (texto); a Jonathan, la hora exacta (para_jonathan). Con hora_inicio calcula «si hago el primero a las X»; sin cliente_id, hasta el último del día. Solo lectura.
+- estimar_hora calcula a qué hora pasa el reparto por un cliente en una fecha: manejo por calles entre las paradas que faltan antes de él más 3 minutos de atención en cada una, desde el último Listo de hoy o desde la hora de inicio de ese día (la del mapa; 7:50 si no hay). Al cliente se le dice la franja de una hora (texto); a Jonathan, la hora exacta (para_jonathan). Con hora_inicio calcula «si hago el primero a las X»; sin cliente_id, hasta el último del día. Solo lectura.
 - cambiar_posicion mueve una ficha al número indicado de la lista de ese día (como «Cambiar posición» en la tarjeta).
 - cambiar_frecuencia cambia semanal/quincenal/cada 3 semanas/mensual manteniendo los días (como Editar cliente).
 - cambiar_fecha pasa la próxima visita a otra fecha, antes o después (como la fecha de inicio de Editar cliente), y opcionalmente cambia la frecuencia en la misma llamada. Si la fecha cae otro día de semana, un cliente de un solo día o un pedido de una vez pasa a ese día (con ubicar=true, donde indica sugerir_posicion).
@@ -317,7 +317,7 @@ export const registerTools = (server: McpServer, store: Store, config: ServerCon
 
   server.registerTool('estimar_hora', {
     title: 'Estimar hora de pasada',
-    description: 'A qué hora pasa el reparto por un cliente en una fecha. Recorre las visitas pendientes de esa fecha en el orden del reparto hasta el cliente y suma el manejo por calles entre una y otra (OpenRouteService) más 3 minutos de atención por parada. Hoy, con el reparto empezado, sale del último cliente que la app marcó Listo y de su hora (si viene atrasado, desde ahora); si todavía no empezó, o para otra fecha, llega al primer cliente a las 7:50. Con hora_inicio («08:15») supone que el primer cliente pendiente se hace a esa hora, sin mirar el último Listo ni la hora actual: para «si arranco a las X, ¿a qué hora llego a…?». Sin cliente_id calcula hasta el último cliente del día («¿a qué hora hago el último?»). Devuelve paradas_antes, minutos_manejo, km_manejo, llegada_estimada, franja (una hora: media hora antes y media después de la llegada redondeada a media hora), texto y para_jonathan. A UN CLIENTE se le dice solo la franja (texto), nunca llegada_estimada. A JONATHAN se le da la hora exacta (para_jonathan): él asume el margen de error. calculo dice si fue por calles o, si el servicio falló, en línea recta (menos preciso). sin_coordenadas lista las paradas que no sumaron manejo. Falla si el cliente no tiene visita pendiente esa fecha. Solo lectura.',
+    description: 'A qué hora pasa el reparto por un cliente en una fecha. Recorre las visitas pendientes de esa fecha en el orden del reparto hasta el cliente y suma el manejo por calles entre una y otra (OpenRouteService) más 3 minutos de atención por parada. Hoy, con el reparto empezado, sale del último cliente que la app marcó Listo y de su hora (si viene atrasado, desde ahora); si todavía no empezó, o para otra fecha, usa la hora de inicio de ese día de semana que Jonathan carga en el Mapa del reparto (la del primer cliente o la de salida de la base; 7:50 si no cargó ninguna). Con hora_inicio («08:15») supone que el primer cliente pendiente se hace a esa hora, sin mirar el último Listo ni la hora actual: para «si arranco a las X, ¿a qué hora llego a…?». Sin cliente_id calcula hasta el último cliente del día («¿a qué hora hago el último?»). Devuelve paradas_antes, minutos_manejo, km_manejo, llegada_estimada, franja (una hora: media hora antes y media después de la llegada redondeada a media hora), texto y para_jonathan. A UN CLIENTE se le dice solo la franja (texto), nunca llegada_estimada. A JONATHAN se le da la hora exacta (para_jonathan): él asume el margen de error. calculo dice si fue por calles o, si el servicio falló, en línea recta (menos preciso). sin_coordenadas lista las paradas que no sumaron manejo. Falla si el cliente no tiene visita pendiente esa fecha. Solo lectura.',
     inputSchema: {
       cliente_id: z.string().min(1).optional().describe('Id de la ficha que figura en agenda_del_dia de esa fecha; sin él, el último cliente del día'),
       fecha: z.string().describe('aaaa-mm-dd, «hoy» o «mañana»'),
@@ -358,8 +358,15 @@ export const registerTools = (server: McpServer, store: Store, config: ServerCon
       start = { minutes: hours * 60 + mins, point: null, nowMinutes: null };
       salida = `supuesto: primer cliente (${stops[0].name}) a las ${hhmm(start.minutes)}`;
     } else {
-      start = { minutes: isToday ? Math.max(nowMinutes, START_MINUTES) : START_MINUTES, point: null, nowMinutes: isToday ? nowMinutes : null };
-      salida = `llega al primer cliente (${stops[0].name}) a las ${hhmm(start.minutes)}`;
+      // Hora de inicio de ese día de semana, la que Jonathan carga en el mapa (7:50 si no cargó).
+      const account = await store.getAccount();
+      const settings = (await store.db.collection('settings').doc(account.settingsDocId).get()).data() || {};
+      const planned = plannedStart(settings[MAP_START_FIELD], weekdayOf(date));
+      start = { minutes: isToday ? Math.max(nowMinutes, planned.minutes) : planned.minutes, point: planned.point, nowMinutes: isToday ? nowMinutes : null };
+      const source = planned.fromMap ? `hora de los ${weekdayOf(date).toLowerCase()} en el mapa` : 'hora de fábrica';
+      salida = planned.point
+        ? `sale de la base a las ${hhmm(start.minutes)} (${source})`
+        : `llega al primer cliente (${stops[0].name}) a las ${hhmm(start.minutes)} (${source})`;
     }
     if (isToday && !hora_inicio) {
       // Último Listo de hoy marcado desde la app: ahí estaba el camión a esa hora.

@@ -178,7 +178,16 @@ assert.match(lastStop.para_jonathan, /^Nilda Pérez: 08:1\d \(2 paradas antes/);
 const secondStop = await call('estimar_hora', { cliente_id: 'c2', fecha: 'mañana' });
 assert.equal(secondStop.paradas_antes, 1);
 assert.match(secondStop.llegada_estimada, /^07:5[7-9]$/);
-assert.match(secondStop.salida, /^llega al primer cliente \(Héctor Murgo\) a las 07:50$/);
+assert.match(secondStop.salida, /^llega al primer cliente \(Héctor Murgo\) a las 07:50 \(hora de fábrica\)$/);
+// Con la hora de ese día cargada en el mapa, sale de ahí; con la base, suma el manejo hasta el primero.
+await db.doc('settings/smoke').set({ mapStart: { times: { [day]: '08:30' }, from: 'first' } }, { merge: true });
+const fromMap = await call('estimar_hora', { cliente_id: 'c2', fecha: 'mañana' });
+assert.match(fromMap.llegada_estimada, /^08:3[7-9]$/);
+assert.match(fromMap.salida, /a las 08:30 \(hora de los .+ en el mapa\)$/);
+await db.doc('settings/smoke').set({ mapStart: { from: 'base', depot: { lat: -34.8, lng: -56.02 } } }, { merge: true });
+const fromBase = await call('estimar_hora', { cliente_id: 'c2', fecha: 'mañana' });
+assert.match(fromBase.salida, /^sale de la base a las 08:30/);
+assert.match(fromBase.llegada_estimada, /^08:4[1-5]$/);
 
 const note = await call('crear_nota_del_dia', { fecha: 'mañana', texto: 'Llevar cambio' });
 assert.equal((await call('crear_nota_del_dia', { fecha: 'mañana', texto: 'Llevar cambio' })).cambiado, false);

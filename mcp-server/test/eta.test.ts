@@ -1,5 +1,5 @@
 // Hora estimada de pasada: manejo por calles + atención por parada, sin red.
-import { arrivalWindow, drivingLegs, estimateArrival, SERVICE_MINUTES } from '../src/eta';
+import { arrivalWindow, drivingLegs, estimateArrival, plannedStart, SERVICE_MINUTES, START_MINUTES } from '../src/eta';
 
 const at = (n: number) => ({ lat: -34.8 - n * 0.01, lng: -55.9 });
 const stops = [0, 1, 2, 3].map((n) => ({ id: `c${n}`, name: `Cliente ${n}`, point: at(n) }));
@@ -78,6 +78,22 @@ describe('hora estimada de pasada', () => {
     expect(arrivalWindow(11 * 60 + 40, 8 * 60)).toEqual({ from: 660, to: 720 });
     expect(arrivalWindow(10 * 60 + 20, 10 * 60 + 5)).toEqual({ from: 600, to: 660 });
     expect(arrivalWindow(10 * 60 + 12, 10 * 60 + 10)).toEqual({ from: 600, to: 660 });
+  });
+
+  test('hora de inicio por día, del mapa: primer cliente o salida de la base', async () => {
+    const mapStart = { times: { Martes: '08:15', Jueves: '6:40' }, from: 'base', depot: { lat: -34.79, lng: -55.9 } };
+    expect(plannedStart(mapStart, 'Martes')).toEqual({ minutes: 495, point: { lat: -34.79, lng: -55.9 }, fromMap: true });
+    // Hora mal escrita o día sin hora: la de fábrica.
+    expect(plannedStart(mapStart, 'Jueves')).toMatchObject({ minutes: START_MINUTES, fromMap: false });
+    expect(plannedStart(mapStart, 'Lunes')).toMatchObject({ minutes: START_MINUTES, fromMap: false });
+    expect(plannedStart({ times: { Martes: '08:15' }, from: 'first', depot: { lat: -34.79, lng: -55.9 } }, 'Martes'))
+      .toEqual({ minutes: 495, point: null, fromMap: true });
+    expect(plannedStart({ times: { Martes: '08:15' }, from: 'base' }, 'Martes').point).toBeNull();
+    expect(plannedStart(undefined, 'Martes')).toEqual({ minutes: START_MINUTES, point: null, fromMap: false });
+    // Saliendo de la base a las 8:15: manejo hasta el primero (10 min) y de ahí lo de siempre.
+    const planned = plannedStart(mapStart, 'Martes');
+    const result = await estimateArrival(stops, 'c1', { minutes: planned.minutes, point: planned.point, nowMinutes: null }, { key: 'k', fetchImpl: streets() });
+    expect(result).toMatchObject({ paradas_antes: 1, minutos_manejo: 20, llegada_estimada: '08:38' });
   });
 
   test('si el cliente no está entre las pendientes, falla', async () => {

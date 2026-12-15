@@ -27,6 +27,7 @@ import {
   sanitizeProductsByDay, starUpdateForDay,
 } from '../../src/utils/clientDays';
 import { normalizeGoogleMapsLink } from '../../src/utils/googleMapsLink';
+import { carryOverHousePhotos, sanitizeHousePhotos } from '../../src/utils/housePhotos';
 import { getClientPhones, getPrimaryClientPhone, sanitizeClientPhones } from '../../src/utils/clientPhones';
 import { findExactClientMatch } from '../../src/utils/clientDuplicates';
 import { toExistingClientUpdate } from '../../src/utils/clientWriteData';
@@ -700,6 +701,11 @@ export const scheduleOnce = (
   let ref = loaded.ref;
   if (reusable) ref = db.collection('clients').doc(reusable.id);
   else if (!wasInDirectory) ref = db.collection('clients').doc();
+  // La foto de la casa va con la dirección. En su misma ficha de directorio ya está.
+  if (!wasInDirectory) {
+    const housePhotos = sanitizeHousePhotos(clientData.housePhotos);
+    newData.housePhotos = (reusable && carryOverHousePhotos(reusable, { ...clientData, housePhotos })) || housePhotos;
+  }
   if (reusable) {
     const existingDelivery = getLastVisitDate(reusable);
     if (existingDelivery && (!newData.lastDeliveredAt || existingDelivery.getTime() > newData.lastDeliveredAt.getTime())) {

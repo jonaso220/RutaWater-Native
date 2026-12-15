@@ -47,6 +47,8 @@
 		<string>tel</string>
 		<string>comgooglemaps</string>
 	</array>
+	<key>NSCameraUsageDescription</key>
+	<string>RutaWater usa la cámara para guardar la foto del frente de la casa de un cliente y reconocerla al llegar.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>RutaWater comparte la ubicación del camión con el cliente al que le avisás «En camino», durante 20 minutos.</string>
 	<key>NSAppTransportSecurity</key>

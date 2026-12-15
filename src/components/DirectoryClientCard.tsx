@@ -14,6 +14,7 @@ import { WIDE_CONTENT_MAX_WIDTH } from '../constants/layout';
 import { normalizeGoogleMapsLink } from '../utils/googleMapsLink';
 import { getClientPhones } from '../utils/clientPhones';
 import { useContentRail } from '../stores/contentRailStore';
+import HousePhotoButton from './HousePhotoButton';
 
 const AVATAR_COLORS = ['#3B82F6','#22C55E','#A855F7','#F97316','#EC4899','#14B8A6','#6366F1','#EF4444'];
 const ACTION_HIT_SLOP = { top: 3, bottom: 3, left: 3, right: 3 };
@@ -262,6 +263,8 @@ const DirectoryClientCard = ({
               <Text style={styles.familyBadge}><Ionicons name="people" size={12} /> {t('relationships.badge')} · {relationshipCount}</Text>
             </TouchableOpacity>
           )}
+          {/* La lista recicla tarjetas: key evita que un modal abierto pase a otro cliente. */}
+          <HousePhotoButton key={item.id} client={item} fontScale={fontScale} />
         </View>
         </View>
 

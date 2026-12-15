@@ -12,6 +12,7 @@ import { ThemeColors } from '../theme/colors';
 import PromptModal from './PromptModal';
 import ModalOverlay from './ModalOverlay';
 import ClientDetailsModal from './ClientDetailsModal';
+import HousePhotoButton from './HousePhotoButton';
 import { ProductIcon } from './ProductIcon';
 import { getDayLabel, getFreqLabel } from '../constants/products';
 import { WIDE_CONTENT_MAX_WIDTH } from '../constants/layout';
@@ -646,6 +647,7 @@ const ClientCard: React.FC<ClientCardProps> = ({
               <Text style={[styles.statusBadgeText, styles.familyBadgeText]}>{t('relationships.badge')} · {relationshipCount}</Text>
             </TouchableOpacity>
           )}
+          <HousePhotoButton key={client.id} client={client} visitDay={visitDay} fontScale={fontScale} />
         </View>
 
         {/* Address with location button */}

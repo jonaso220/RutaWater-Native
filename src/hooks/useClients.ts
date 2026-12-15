@@ -36,6 +36,8 @@ import { dataScopeFields, dataScopeQuery } from '../utils/dataScope';
 import { getRelatedClientReference } from '../utils/clientIdentity';
 import { createClientDocument, isClientLimitError } from '../services/clientCreation';
 import { fillClientCoordinates, touchesLocation } from '../services/clientCoordinates';
+import { deleteUnusedHousePhotos } from '../services/housePhotos';
+import { carryOverHousePhotos, getHousePhoto, sanitizeHousePhotos, withHousePhoto } from '../utils/housePhotos';
 import { clientVisitDays, dayFieldsAfterDaysChange, starUpdateForDay } from '../utils/clientDays';
 import { getClientPhoneSearchText, getClientPhones } from '../utils/clientPhones';
 import { ClientBillingInfo, sanitizeClientBillingInfo } from '../utils/clientBillingInfo';
@@ -344,6 +346,7 @@ export const useClients = ({ userId, groupId, scopeReadVersion = 0 }: UseClients
       const loadedIds = new Set(clientsRef.current.map((candidate) => candidate.id));
       const byId = new Map(clientsRef.current.map((candidate) => [candidate.id, candidate]));
       type Write = (batch: FirebaseFirestoreTypes.WriteBatch) => void;
+      const carriedPhotos: Partial<Client>[] = [];
       const writes: Array<{ ids: string[]; apply: Write }> = actions.map((action) => {
         const c = action.client;
         const ref = db.collection('clients').doc(c.id);
@@ -354,6 +357,7 @@ export const useClients = ({ userId, groupId, scopeReadVersion = 0 }: UseClients
           const keeper = byId.get(action.keeperId);
           const keeperId = action.keeperId;
           const keeperUpdates: Record<string, unknown> = keeper ? { ...carryOverToKeeper(c, keeper) } : {};
+          if (keeperUpdates.housePhotos) carriedPhotos.push({ housePhotos: keeperUpdates.housePhotos as Client['housePhotos'] });
           const related = Object.keys(c.relationships || {}).filter((relatedId) => loadedIds.has(relatedId));
           const relatedUpdates = related.map((relatedId) => {
             const target = byId.get(relatedId);
@@ -438,6 +442,10 @@ export const useClients = ({ userId, groupId, scopeReadVersion = 0 }: UseClients
           chunkIds,
         );
       }
+      deleteUnusedHousePhotos(
+        actions.filter((action) => action.kind === 'delete-extra').map((action) => action.client),
+        [...clientsRef.current.filter((candidate) => !deleted.has(candidate.id)), ...carriedPhotos],
+      );
     } catch (e) {
       reportError(e, 'Error clearing completed');
     }
@@ -798,6 +806,8 @@ export const useClients = ({ userId, groupId, scopeReadVersion = 0 }: UseClients
           ) {
             newData.lastDeliveredAt = existingDelivery;
           }
+          const housePhotos = sanitizeHousePhotos(clientData.housePhotos);
+          newData.housePhotos = carryOverHousePhotos(existingOnDemand, { ...clientData, housePhotos }) || housePhotos;
           const updateData = toExistingClientUpdate(newData);
           await cancelAlarmsThenMutate(
             () => alarmSnapshotsForClients([
@@ -814,6 +824,7 @@ export const useClients = ({ userId, groupId, scopeReadVersion = 0 }: UseClients
           // identidad estable permite sumar su entrega al hogar sin copiar
           // parentescos (evita que la copia aparezca como otro familiar).
           newData.lastDeliveredAt = getLastVisitDate(clientData);
+          newData.housePhotos = sanitizeHousePhotos(clientData.housePhotos);
           newData.createdAt = new Date();
           const createdId = await createClientDocument(newData);
           syncScheduledClientRef(createdId, {
@@ -1272,6 +1283,7 @@ export const useClients = ({ userId, groupId, scopeReadVersion = 0 }: UseClients
     if (staleIds.length === 0) return 0;
 
     const byId = new Map(clientsRef.current.map((c) => [c.id, c]));
+    const carriedPhotos: Partial<Client>[] = [];
     const FieldValue = firestore.FieldValue;
 
     try {
@@ -1370,6 +1382,12 @@ export const useClients = ({ userId, groupId, scopeReadVersion = 0 }: UseClients
         copyIfMissing('rut');
         copyIfMissing('businessName');
         copyIfMissing('email');
+        const queued = migrationOps.get(db.collection('clients').doc(activeId).path)?.data;
+        const housePhotos = carryOverHousePhotos(stale, { ...keeper, ...queued, ...keeperUpdates });
+        if (housePhotos) {
+          keeperUpdates.housePhotos = housePhotos;
+          carriedPhotos.push({ housePhotos });
+        }
         if (Object.keys(keeperUpdates).length > 0) {
           addMigration(db.collection('clients').doc(activeId), keeperUpdates);
         }
@@ -1404,6 +1422,11 @@ export const useClients = ({ userId, groupId, scopeReadVersion = 0 }: UseClients
         chunk,
       );
     }
+    const removed = new Set(staleIds);
+    deleteUnusedHousePhotos(
+      staleIds.flatMap((id) => byId.get(id) || []),
+      [...clientsRef.current.filter((candidate) => !removed.has(candidate.id)), ...carriedPhotos],
+    );
     return staleIds.length;
   }, [findDuplicateClients, groupId, scopeReadVersion, userId]);
 
@@ -1483,6 +1506,9 @@ export const useClients = ({ userId, groupId, scopeReadVersion = 0 }: UseClients
         },
         [clientId],
       );
+      if (client) {
+        deleteUnusedHousePhotos([client], clientsRef.current.filter((candidate) => candidate.id !== clientId));
+      }
     } catch (e) {
       reportError(e, 'Error deleting client');
       // EditClientModal keeps the client open and shows the existing error
@@ -1508,6 +1534,8 @@ export const useClients = ({ userId, groupId, scopeReadVersion = 0 }: UseClients
         mapsLink: client.mapsLink || '',
         notes: client.notes || '',
         ...sanitizeClientBillingInfo(client),
+        // La copia lleva una sola dirección: la foto que corresponde a esa.
+        housePhotos: withHousePhoto({}, null, getHousePhoto(client)),
         freq: 'on_demand',
         visitDay: 'Sin Asignar',
         visitDays: [],

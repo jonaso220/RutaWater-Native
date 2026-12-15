@@ -9,7 +9,7 @@ import {
 } from 'firebase-admin/firestore';
 import { sharedDataScopeKey } from '../../../src/utils/dataScope';
 
-export const GROUP_CREATION_COLLECTIONS = ['clients', 'debts', 'transfers'] as const;
+export const GROUP_CREATION_COLLECTIONS = ['clients', 'debts', 'transfers', 'client_photos'] as const;
 export const GROUP_CREATION_BATCH_SIZE = 450;
 // Firebase's no-cost daily write allowance is 20k. Keep at least half for the
 // app's normal operation and for migration metadata/settings writes.
@@ -459,6 +459,8 @@ export const createFirestoreGroupCreationOperations = (
         .collection(collectionName)
         .where('userId', '==', uid)
         .orderBy(FieldPath.documentId())
+        // Only what the migration reads: a house photo weighs up to 900 kB.
+        .select('userId', 'groupId', 'scopeKey')
         .limit(GROUP_CREATION_BATCH_SIZE);
       if (cursor) query = query.startAfter(cursor);
       // Query inside the transaction gives every candidate the same current

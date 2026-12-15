@@ -52,6 +52,7 @@ describeWithEmulator('resumable group creation against Firestore emulator', () =
       'clients',
       'debts',
       'transfers',
+      'client_photos',
       'settings',
       'accountDeletionJobs',
     ].map(clearCollection));
@@ -279,5 +280,6 @@ describeWithEmulator('resumable group creation against Firestore emulator', () =
     expect(user?.pendingGroupId).toBeUndefined();
     const clients = await db.collection('clients').where('userId', '==', identity.uid).get();
     expect(clients.docs.every((doc) => doc.data().groupId === first.groupId)).toBe(true);
-  });
+    // Two contending migrations wait on each other's locks in the emulator.
+  }, 20_000);
 });

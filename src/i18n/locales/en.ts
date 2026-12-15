@@ -585,6 +585,27 @@ export default {
     onceWithDate: 'One time: {{date}}',
   },
 
+  housePhoto: {
+    title: 'House photo',
+    add: 'Add photo',
+    view: 'View house',
+    empty: 'No photo yet. Take one of the front of the house so it is easy to recognize on arrival.',
+    take: 'Take photo',
+    retake: 'Retake',
+    choose: 'Choose photo',
+    remove: 'Remove photo',
+    removeTitle: 'Remove the photo?',
+    removeMessage: 'It will be deleted for everyone who uses this route.',
+    savedOn: 'Saved on {{date}}',
+    loadError: 'The photo could not be loaded. Check your connection.',
+    retry: 'Try again',
+    saveError: 'The photo could not be saved. Please try again.',
+    tooLarge: 'The photo is too large. Choose another one or take a new one.',
+    cameraPermission: 'RutaWater needs permission to use the camera. You can allow it in your phone settings.',
+    openSettings: 'Open settings',
+    cameraUnavailable: 'The camera is not available on this device. You can choose a saved photo.',
+  },
+
   clientBilling: {
     title: 'Billing details (optional)',
     rutPlaceholder: 'Tax ID (RUT)',

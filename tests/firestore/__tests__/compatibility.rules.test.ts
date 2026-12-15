@@ -178,6 +178,24 @@ describeWithEmulator('1.48 to 1.49 compatibility Firestore rules', () => {
     await assertFails(leaver.doc('users/converter').update({ groupId: 'convert' }));
   });
 
+  test('house photos stay inside their route and cannot be edited', async () => {
+    const owner = testEnvironment.authenticatedContext('owner').firestore();
+    const legacy = testEnvironment.authenticatedContext('legacy').firestore();
+    const outsider = testEnvironment.authenticatedContext('outsider').firestore();
+    const photo = { userId: 'owner', groupId: 'route', clientId: 'route-client', image: 'abc' };
+
+    await assertSucceeds(owner.doc('client_photos/one').set(photo));
+    await assertSucceeds(legacy.doc('client_photos/one').get());
+    await assertFails(legacy.doc('client_photos/one').update({ image: 'other' }));
+    await assertFails(outsider.doc('client_photos/one').get());
+    await assertFails(outsider.collection('client_photos').get());
+    await assertFails(outsider.doc('client_photos/one').delete());
+    await assertFails(outsider.doc('client_photos/two').set({ ...photo, userId: 'outsider' }));
+    await assertFails(owner.doc('client_photos/big').set({ ...photo, image: 'a'.repeat(900000) }));
+    await assertFails(owner.doc('client_photos/no-image').set({ ...photo, image: null }));
+    await assertSucceeds(legacy.doc('client_photos/one').delete());
+  });
+
   test('uses the canonical group admin for deletion despite stale roles', async () => {
     const ownerDb = testEnvironment.authenticatedContext('owner').firestore();
     await assertSucceeds(ownerDb.doc('clients/family-client').delete());

@@ -1,5 +1,6 @@
 import { Client } from '../types';
 import { getStableClientId } from './clientIdentity';
+import { carryOverHousePhotos } from './housePhotos';
 import { getLastVisitDate } from './recency';
 
 // «Borrar completados» (deleteAllCompleted). Antes, todo pedido de una vez
@@ -78,6 +79,8 @@ export const carryOverToKeeper = (deleted: Client, keeper: Client): Partial<Clie
     if (typeof value === 'string' && value.trim() && !keeper[field]?.trim()) updates[field] = value;
   });
   if (deleted.paymentSchedule && !keeper.paymentSchedule) updates.paymentSchedule = deleted.paymentSchedule;
+  const housePhotos = carryOverHousePhotos(deleted, keeper);
+  if (housePhotos) updates.housePhotos = housePhotos;
   return updates;
 };
 

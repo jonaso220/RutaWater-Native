@@ -585,6 +585,27 @@ export default {
     onceWithDate: 'Uma vez: {{date}}',
   },
 
+  housePhoto: {
+    title: 'Foto da casa',
+    add: 'Adicionar foto',
+    view: 'Ver casa',
+    empty: 'Ainda não há foto. Tire uma da frente da casa para reconhecê-la ao chegar.',
+    take: 'Tirar foto',
+    retake: 'Tirar outra',
+    choose: 'Escolher foto',
+    remove: 'Remover foto',
+    removeTitle: 'Remover a foto?',
+    removeMessage: 'Ela será apagada para todos os que usam esta rota.',
+    savedOn: 'Salva em {{date}}',
+    loadError: 'Não foi possível carregar a foto. Verifique a conexão.',
+    retry: 'Tentar novamente',
+    saveError: 'Não foi possível salvar a foto. Tente novamente.',
+    tooLarge: 'A foto é grande demais. Escolha outra ou tire uma nova.',
+    cameraPermission: 'O RutaWater precisa de permissão para usar a câmera. Você pode permitir nos ajustes do telefone.',
+    openSettings: 'Abrir ajustes',
+    cameraUnavailable: 'A câmera não está disponível neste dispositivo. Você pode escolher uma foto salva.',
+  },
+
   clientBilling: {
     title: 'Dados de faturamento (opcional)',
     rutPlaceholder: 'RUT',

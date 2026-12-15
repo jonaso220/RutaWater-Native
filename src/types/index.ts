@@ -18,6 +18,12 @@ export interface ClientPhone {
   isPrimary: boolean;
 }
 
+// Referencia a un documento de 'client_photos'; `at` es cuándo se guardó (epoch ms).
+export interface HousePhotoRef {
+  id: string;
+  at: number;
+}
+
 // Client document in Firestore 'clients' collection
 // `remindBy`: uid de quien pidió «Recordarme». En un reparto compartido el
 // aviso sale solo en sus teléfonos, no en los de los demás integrantes.
@@ -49,6 +55,9 @@ export interface Client {
   // `products` / `isStarred`, que es lo único que conocen versiones anteriores.
   productsByDay?: Record<string, Record<string, string | number>>;
   starredByDay?: Record<string, boolean>;
+  // Foto del frente de cada dirección (id de `addresses` → foto). La imagen va
+  // aparte, en 'client_photos'.
+  housePhotos?: Record<string, HousePhotoRef>;
   notes: string;
   // Datos de facturación opcionales (Uruguay: RUT + razón social). Ausentes
   // en documentos anteriores a esta ficha.

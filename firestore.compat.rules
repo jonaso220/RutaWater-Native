@@ -103,6 +103,16 @@ service cloud.firestore {
       allow create: if canCreateIn(request.resource.data);
     }
 
+    // Foto del frente de la casa de un cliente (15/12/2026). Mismo alcance que
+    // las deudas. No se edita: cambiarla crea otro documento.
+    match /client_photos/{id} {
+      allow read, delete: if inScope(resource.data);
+      allow create: if canCreateIn(request.resource.data)
+        && request.resource.data.image is string
+        && request.resource.data.image.size() < 900000;
+      allow update: if false;
+    }
+
     match /daily_loads/{id} {
       allow read, write: if signedIn() && id.split('_')[0] == uid();
     }

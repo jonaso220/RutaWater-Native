@@ -344,6 +344,8 @@ const deleteMatching = async (
     const snapshot = await db
       .collection(collectionName)
       .where(field, '==', value)
+      // Only the scope fields: house photos are large.
+      .select('userId', 'groupId')
       .get();
     const refs = snapshot.docs.filter((doc) => include(doc.data())).map((doc) => doc.ref);
     if (refs.length === 0) return;
@@ -1102,7 +1104,8 @@ export const planAccountDeletion = async (
  */
 // Business data of an account. deliveries: one record per visit (Listo),
 // added 27/10/2026; it goes with the account like debts and transfers.
-const ACCOUNT_DATA_COLLECTIONS = ['clients', 'debts', 'transfers', 'deliveries'] as const;
+// client_photos: the picture of each client's house, added 15/12/2026.
+const ACCOUNT_DATA_COLLECTIONS = ['clients', 'debts', 'transfers', 'deliveries', 'client_photos'] as const;
 
 export const cleanupDeletedAccountDocuments = async (
   db: Firestore,

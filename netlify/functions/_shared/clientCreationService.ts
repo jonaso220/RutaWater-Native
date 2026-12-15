@@ -67,6 +67,8 @@ const ALLOWED_FIELDS = new Set([
   'addressByDay',
   'productsByDay',
   'starredByDay',
+  // Referencias a la foto de la casa (la imagen está en client_photos).
+  'housePhotos',
 ]);
 
 export type ClientCreationPlan = 'free' | 'monthly' | 'annual';

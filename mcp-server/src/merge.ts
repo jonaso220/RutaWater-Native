@@ -7,6 +7,7 @@ import { withDefaults } from '../../src/utils/clientDefaults';
 import { buildClientIdentityIndex, getRelatedRecordStableClientId, getStableClientId } from '../../src/utils/clientIdentity';
 import { getClientAddresses, locationFields } from '../../src/utils/clientAddresses';
 import { getClientPhones } from '../../src/utils/clientPhones';
+import { carryOverHousePhotos } from '../../src/utils/housePhotos';
 import { belongsToProfileScope } from '../../src/utils/profileScope';
 import { Account, routeForRecord } from './routes';
 import { FREQ_LABELS } from './views';
@@ -134,6 +135,13 @@ const mergeFields = (keep: Client, drop: Client, includeNote: boolean): Merged =
     updates.addresses = places;
     // La principal sigue siendo la primera; los campos sueltos la reflejan como en la app.
     Object.assign(updates, locationFields(places[0]));
+  }
+
+  // Foto de la casa: la de cada dirección que la ficha que queda no tenía con foto.
+  const housePhotos = carryOverHousePhotos(drop, { ...keep, ...updates });
+  if (housePhotos) {
+    updates.housePhotos = housePhotos;
+    added.push('foto de la casa');
   }
 
   // La nota de una copia de directorio suele ser de un pedido viejo («dejó la plata»…): a una

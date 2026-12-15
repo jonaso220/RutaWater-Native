@@ -246,6 +246,21 @@ service cloud.firestore {
         && inScope(resource.data) && writableScope(resource.data);
     }
 
+    // ── Foto de la casa de un cliente (15/12/2026) ──────────────────────────
+    // Mismo alcance que deudas. No se edita: cambiarla crea otro documento.
+    match /client_photos/{id} {
+      allow read: if inScope(resource.data);
+      allow create: if accountCanWrite()
+        && request.resource.data.get('userId', null) == uid()
+        && validScopeKeyForWrite(request.resource.data)
+        && inScope(request.resource.data) && writableScope(request.resource.data)
+        && request.resource.data.image is string
+        && request.resource.data.image.size() < 900000;
+      allow update: if false;
+      allow delete: if accountCanWrite()
+        && inScope(resource.data) && writableScope(resource.data);
+    }
+
     // ── Carga diaria: docId "<uid>_<dia>", por usuario ──────────────────────
     match /daily_loads/{id} {
       allow read: if accountCanRead() && id.split('_')[0] == uid();

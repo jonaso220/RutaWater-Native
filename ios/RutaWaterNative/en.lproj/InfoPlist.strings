@@ -2,3 +2,4 @@
 "CFBundleDisplayName" = "RutaWater";
 "CFBundleName" = "RutaWaterNative";
 "NSLocationWhenInUseUsageDescription" = "RutaWater shares the truck's location with the customer you notify \"On the way\", for 20 minutes.";
+"NSCameraUsageDescription" = "RutaWater uses the camera to save a photo of the front of a customer's house and recognize it on arrival.";

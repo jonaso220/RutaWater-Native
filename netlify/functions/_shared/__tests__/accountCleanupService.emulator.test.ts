@@ -42,6 +42,7 @@ describeWithEmulator('account cleanup service against Firestore emulator', () =>
       'debts',
       'transfers',
       'deliveries',
+      'client_photos',
       'settings',
       'aiUsage',
       'premiumOverrides',
@@ -514,6 +515,9 @@ describeWithEmulator('account cleanup service against Firestore emulator', () =>
       db.doc('transfers/personal-private').set({ userId: 'owner', amount: 10 }),
       db.doc('deliveries/family-private_2026-10-28').set({ groupId: 'solo-family', userId: 'owner' }),
       db.doc('deliveries/personal-private_2026-10-28').set({ userId: 'owner', delivered: true }),
+      db.doc('client_photos/family-private').set({ groupId: 'solo-family', userId: 'owner', image: 'x' }),
+      db.doc('client_photos/personal-private').set({ userId: 'owner', image: 'x' }),
+      db.doc('client_photos/unrelated').set({ groupId: 'other-scope', userId: 'owner', image: 'x' }),
       db.doc('deliveries/unrelated_2026-10-28').set({ groupId: 'other-scope', userId: 'other' }),
       db.doc('clients/unrelated').set({ groupId: 'other-scope', userId: 'other' }),
       db.doc('settings/solo-family').set({ catalog: ['family'] }),
@@ -545,6 +549,8 @@ describeWithEmulator('account cleanup service against Firestore emulator', () =>
       'transfers/personal-private',
       'deliveries/family-private_2026-10-28',
       'deliveries/personal-private_2026-10-28',
+      'client_photos/family-private',
+      'client_photos/personal-private',
       'groups/solo-family',
       'groupCodes/SOLO23',
       'profiles/solo-profile',
@@ -560,6 +566,7 @@ describeWithEmulator('account cleanup service against Firestore emulator', () =>
     expect((await db.doc('users/owner').get()).data()).toEqual({ accountState: 'deleted' });
     expect((await db.doc('clients/unrelated').get()).exists).toBe(true);
     expect((await db.doc('deliveries/unrelated_2026-10-28').get()).exists).toBe(true);
+    expect((await db.doc('client_photos/unrelated').get()).exists).toBe(true);
   });
 
   test('persists deletion scopes monotonically until cleanup finishes', async () => {

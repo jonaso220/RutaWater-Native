@@ -313,7 +313,7 @@ export default {
   // Settings
   settings: {
     liveTrackingTitle: 'Live location',
-    liveTrackingShare: 'Share test link',
+    liveTrackingShare: 'Share truck location',
     liveTrackingHint: 'Creates a link that shows the truck live for 20 minutes, just like "On the way", to send via WhatsApp or any other app.',
     liveTrackingShareMessage: 'Watch the truck live for 20 minutes: {{url}}',
     liveTrackingNoPermission: 'To share your location, allow location access in your phone settings.',
@@ -936,6 +936,7 @@ export default {
 
   // Relationships
   relationships: {
+    sendTruckLocation: 'Send truck location',
     title: 'Family',
     badge: 'Family',
     add: 'Link family member',

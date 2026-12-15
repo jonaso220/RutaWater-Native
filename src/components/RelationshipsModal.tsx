@@ -7,6 +7,7 @@ import {
   TextInput,
   ScrollView,
   StyleSheet,
+  ActivityIndicator,
   Alert,
   Linking,
   KeyboardAvoidingView,
@@ -24,6 +25,7 @@ import { useLayout } from '../hooks/useLayout';
 import { useValueWhileVisible } from '../hooks/useValueWhileVisible';
 import { getDaysSince, getEffectiveLastActivityDate, sharesHouseholdWith } from '../utils/recency';
 import { getClientPhoneSearchText } from '../utils/clientPhones';
+import { shareTruckLocation } from '../services/shareTruckLocation';
 
 interface RelationshipsModalProps {
   visible: boolean;
@@ -67,6 +69,9 @@ const RelationshipsModal: React.FC<RelationshipsModalProps> = ({
   const [editingTargetId, setEditingTargetId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
+  // A quién se le está mandando la ubicación: id del familiar, o 'other'.
+  const [sharingTo, setSharingTo] = useState<string | null>(null);
+  const sharingRef = useRef(false);
 
   // Don't rebuild the client map on every snapshot while closed.
   const allClients = useValueWhileVisible(liveAllClients, visible);
@@ -166,6 +171,34 @@ const RelationshipsModal: React.FC<RelationshipsModalProps> = ({
     });
   };
 
+  const handleShareLocation = async (target: string, phone?: string) => {
+    if (sharingRef.current) return;
+    sharingRef.current = true;
+    setSharingTo(target);
+    try {
+      await shareTruckLocation(phone);
+    } finally {
+      sharingRef.current = false;
+      setSharingTo(null);
+    }
+  };
+
+  const renderShareButton = (target: string, label: string, phone?: string) => (
+    <TouchableOpacity
+      onPress={() => handleShareLocation(target, phone)}
+      style={[styles.shareBtn, sharingTo !== null && { opacity: 0.6 }]}
+      disabled={sharingTo !== null}
+      accessibilityRole="button"
+    >
+      {sharingTo === target ? (
+        <ActivityIndicator size="small" color={colors.primary} />
+      ) : (
+        <Ionicons name={phone ? 'navigate' : 'share-social-outline'} size={16} color={colors.primary} />
+      )}
+      <Text style={styles.shareBtnText}>{label}</Text>
+    </TouchableOpacity>
+  );
+
   const resetAddState = () => {
     setMode('list');
     setSearchTerm('');
@@ -232,50 +265,55 @@ const RelationshipsModal: React.FC<RelationshipsModalProps> = ({
                 {linkedClients.length > 0 ? (
                   linkedClients.map(({ client: rel, type }) => (
                     <View key={rel.id} style={styles.relCard}>
-                      <View style={styles.relInfo}>
-                        <Text style={styles.relName}>{rel.name}</Text>
-                        <Text style={styles.relType}>
-                          {t(`relationships.${type}`, { defaultValue: type })}
-                        </Text>
-                        <Text style={styles.relMeta}>
-                          {sharesHouseholdWith(client, rel.id)
-                            ? t('relationships.sameHousehold')
-                            : t('relationships.differentHousehold')}
-                          {' · '}{t('relationships.lastVisit', { date: visitLabel(rel) })}
-                        </Text>
+                      <View style={styles.relRow}>
+                        <View style={styles.relInfo}>
+                          <Text style={styles.relName}>{rel.name}</Text>
+                          <Text style={styles.relType}>
+                            {t(`relationships.${type}`, { defaultValue: type })}
+                          </Text>
+                          <Text style={styles.relMeta}>
+                            {sharesHouseholdWith(client, rel.id)
+                              ? t('relationships.sameHousehold')
+                              : t('relationships.differentHousehold')}
+                            {' · '}{t('relationships.lastVisit', { date: visitLabel(rel) })}
+                          </Text>
+                        </View>
+                        <View style={styles.relActions}>
+                          {rel.phone ? (
+                            <>
+                              <TouchableOpacity
+                                onPress={() => callClient(rel.phone)}
+                                style={styles.actionIconBtn}
+                              >
+                                <Ionicons name="call" size={18} color={colors.primary} />
+                              </TouchableOpacity>
+                              <TouchableOpacity
+                                onPress={() => openWhatsApp(rel.phone)}
+                                style={styles.actionIconBtn}
+                              >
+                                <Ionicons name="logo-whatsapp" size={18} color="#25D366" />
+                              </TouchableOpacity>
+                            </>
+                          ) : null}
+                          <TouchableOpacity
+                            onPress={() => startEdit(rel, type)}
+                            style={styles.actionIconBtn}
+                            disabled={saving}
+                          >
+                            <Ionicons name="pencil" size={17} color={colors.primary} />
+                          </TouchableOpacity>
+                          <TouchableOpacity
+                            onPress={() => handleRemove(rel)}
+                            style={styles.actionIconBtn}
+                            disabled={saving}
+                          >
+                            <Ionicons name="close-circle" size={18} color={colors.danger} />
+                          </TouchableOpacity>
+                        </View>
                       </View>
-                      <View style={styles.relActions}>
-                        {rel.phone ? (
-                          <>
-                            <TouchableOpacity
-                              onPress={() => callClient(rel.phone)}
-                              style={styles.actionIconBtn}
-                            >
-                              <Ionicons name="call" size={18} color={colors.primary} />
-                            </TouchableOpacity>
-                            <TouchableOpacity
-                              onPress={() => openWhatsApp(rel.phone)}
-                              style={styles.actionIconBtn}
-                            >
-                              <Ionicons name="logo-whatsapp" size={18} color="#25D366" />
-                            </TouchableOpacity>
-                          </>
-                        ) : null}
-                        <TouchableOpacity
-                          onPress={() => startEdit(rel, type)}
-                          style={styles.actionIconBtn}
-                          disabled={saving}
-                        >
-                          <Ionicons name="pencil" size={17} color={colors.primary} />
-                        </TouchableOpacity>
-                        <TouchableOpacity
-                          onPress={() => handleRemove(rel)}
-                          style={styles.actionIconBtn}
-                          disabled={saving}
-                        >
-                          <Ionicons name="close-circle" size={18} color={colors.danger} />
-                        </TouchableOpacity>
-                      </View>
+                      {rel.phone
+                        ? renderShareButton(rel.id, t('relationships.sendTruckLocation'), rel.phone)
+                        : null}
                     </View>
                   ))
                 ) : (
@@ -371,14 +409,17 @@ const RelationshipsModal: React.FC<RelationshipsModalProps> = ({
           {/* Footer */}
           <View style={styles.footer}>
             {mode === 'list' ? (
-              <TouchableOpacity
-                onPress={() => setMode('add')}
-                style={styles.addBtn}
-                disabled={saving}
-              >
-                <Ionicons name="add" size={18} color={colors.textWhite} />
-                <Text style={styles.addBtnText}>{t('relationships.add')}</Text>
-              </TouchableOpacity>
+              <>
+                {renderShareButton('other', t('settings.liveTrackingShare'))}
+                <TouchableOpacity
+                  onPress={() => setMode('add')}
+                  style={[styles.addBtn, styles.addBtnBelowShare]}
+                  disabled={saving}
+                >
+                  <Ionicons name="add" size={18} color={colors.textWhite} />
+                  <Text style={styles.addBtnText}>{t('relationships.add')}</Text>
+                </TouchableOpacity>
+              </>
             ) : selectedTarget && selectedType ? (
               <TouchableOpacity
                 onPress={handleAdd}
@@ -454,13 +495,34 @@ const getStyles = (colors: ThemeColors, isTablet: boolean, modalWidth?: number, 
     padding: s(16),
   },
   relCard: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
     backgroundColor: colors.sectionBackground,
     borderRadius: s(12),
     padding: s(12),
     marginBottom: s(8),
+    gap: s(10),
+  },
+  relRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  shareBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: s(6),
+    minHeight: s(44),
+    paddingHorizontal: s(12),
+    borderRadius: s(10),
+    borderWidth: 1,
+    borderColor: colors.primaryBorder,
+    backgroundColor: colors.primaryLighter,
+  },
+  shareBtnText: {
+    color: colors.primary,
+    fontWeight: '700',
+    fontSize: s(14),
+    flexShrink: 1,
   },
   relInfo: {
     flex: 1,
@@ -611,6 +673,9 @@ const getStyles = (colors: ThemeColors, isTablet: boolean, modalWidth?: number, 
     gap: s(6),
     paddingVertical: s(12),
     borderRadius: s(10),
+  },
+  addBtnBelowShare: {
+    marginTop: s(8),
   },
   addBtnText: {
     color: colors.textWhite,

@@ -12,7 +12,6 @@ import {
   Linking,
   Platform,
   KeyboardAvoidingView,
-  Share,
 } from 'react-native';
 import ModalOverlay from '../components/ModalOverlay';
 import { getModalWidth } from '../utils/helpers';
@@ -36,7 +35,8 @@ import Ionicons from 'react-native-vector-icons/Ionicons';
 import { useNavigation } from '@react-navigation/native';
 import { useTranslation } from 'react-i18next';
 import { isDeveloperPromoRedemptionAvailable } from '../utils/promoAvailability';
-import { isLiveTrackingActive, startEnCaminoLink, stopLiveTracking } from '../services/liveTracking';
+import { isLiveTrackingActive, stopLiveTracking } from '../services/liveTracking';
+import { shareTruckLocation } from '../services/shareTruckLocation';
 import { useContentRail } from '../stores/contentRailStore';
 
 const SettingsScreen = () => {
@@ -131,22 +131,12 @@ const SettingsScreen = () => {
     );
   };
 
-  // Mismo link de 20 minutos que «En camino», para probarlo con quien sea.
+  // Mismo link de 20 minutos que «En camino», para mandarlo a quien sea.
   const [sharingLink, setSharingLink] = useState(false);
   const handleShareTrackingLink = async () => {
     setSharingLink(true);
     try {
-      const url = await startEnCaminoLink();
-      if (!url) {
-        Alert.alert(t('settings.liveTrackingTitle'), t('settings.liveTrackingNoPermission'), [
-          { text: t('cancel'), style: 'cancel' },
-          { text: t('settings.liveTrackingOpenSettings'), onPress: () => { Linking.openSettings().catch(() => {}); } },
-        ]);
-        return;
-      }
-      await Share.share({ message: t('settings.liveTrackingShareMessage', { url }) });
-    } catch (error) {
-      reportError(error, 'Share tracking link');
+      await shareTruckLocation();
     } finally {
       setSharingLink(false);
     }

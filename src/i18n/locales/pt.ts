@@ -313,7 +313,7 @@ export default {
   // Settings
   settings: {
     liveTrackingTitle: 'Localização ao vivo',
-    liveTrackingShare: 'Compartilhar link de teste',
+    liveTrackingShare: 'Compartilhar localização do caminhão',
     liveTrackingHint: 'Cria um link que mostra o caminhão ao vivo por 20 minutos, igual ao "A caminho", para enviar pelo WhatsApp ou qualquer outro app.',
     liveTrackingShareMessage: 'Veja o caminhão ao vivo por 20 minutos: {{url}}',
     liveTrackingNoPermission: 'Para compartilhar a localização, permita o acesso à localização nos ajustes do telefone.',
@@ -936,6 +936,7 @@ export default {
 
   // Relationships
   relationships: {
+    sendTruckLocation: 'Enviar localização do caminhão',
     title: 'Parentesco',
     badge: 'Família',
     add: 'Vincular familiar',

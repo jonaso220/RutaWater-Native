@@ -52,7 +52,7 @@
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>RutaWater usa la foto que elijas para guardar el frente de la casa de un cliente y reconocerla al llegar.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>RutaWater comparte la ubicación del camión con el cliente al que le avisás «En camino», durante 20 minutos.</string>
+	<string>RutaWater comparte la ubicación del camión con el cliente al que le avisás «En camino», durante 20 minutos, y te muestra dónde estás en el Mapa del reparto.</string>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsArbitraryLoads</key>

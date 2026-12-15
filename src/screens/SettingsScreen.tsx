@@ -416,6 +416,18 @@ const SettingsScreen = () => {
 
           <View style={styles.mgmtDivider} />
 
+          {/* Mapa del reparto */}
+          <TouchableOpacity style={styles.mgmtRow} onPress={() => navigation.navigate('RouteMap')} activeOpacity={0.6}>
+            <Ionicons name="map-outline" size={22} color={colors.primary} style={styles.mgmtIcon} />
+            <View style={styles.mgmtRowText}>
+              <Text style={styles.mgmtRowTitle}>{t('routeMap.title')}</Text>
+              <Text style={styles.mgmtRowSubtitle} numberOfLines={2}>{t('routeMap.subtitle')}</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color={colors.textHint} />
+          </TouchableOpacity>
+
+          <View style={styles.mgmtDivider} />
+
           {/* Productos */}
           <TouchableOpacity style={styles.mgmtRow} onPress={() => setProductsModalVisible(true)} activeOpacity={0.6}>
             <Ionicons name="cube-outline" size={22} color={colors.primary} style={styles.mgmtIcon} />

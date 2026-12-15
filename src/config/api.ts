@@ -25,6 +25,8 @@ export const API_ENDPOINTS = {
   createProfile: `${PROD_BASE_URL}/api/create-profile`,
   joinProfile: `${PROD_BASE_URL}/api/join-profile`,
   syncProfileIds: `${PROD_BASE_URL}/api/sync-profile-ids`,
+  // Sesión para abrir el Mapa del reparto dentro de la app con la misma cuenta.
+  mapToken: `${PROD_BASE_URL}/api/map-token`,
   // Server-only compatibility evidence for the guarded data-scope rollout.
   // The endpoint stores a keyed digest of the Firebase Installation ID, never
   // the raw identifier, and a failure must not block normal app startup.

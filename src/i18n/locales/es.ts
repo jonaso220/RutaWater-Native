@@ -986,6 +986,12 @@ export default {
     directoryTitle: 'Todos tus clientes, en el Directorio',
     directoryBody: 'Ahí están todos, tengan día o no. Los que piden de vez en cuando quedan "sin día fijo" y los agendas con "+ Visita".',
   },
+  routeMap: {
+    title: 'Mapa del reparto',
+    subtitle: 'Tus clientes en el mapa y el orden del recorrido',
+    loadError: 'No se pudo cargar el mapa. Revisa la conexión e inténtalo de nuevo.',
+    retry: 'Reintentar',
+  },
   liveTracking: {
     channel: 'Ubicación en vivo',
     notificationTitle: 'Compartiendo la ubicación del camión',

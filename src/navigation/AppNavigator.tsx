@@ -12,6 +12,7 @@ import HomeScreen from '../screens/HomeScreen';
 import DirectoryScreen from '../screens/DirectoryScreen';
 import SettingsScreen from '../screens/SettingsScreen';
 import PaywallScreen from '../screens/PaywallScreen';
+import RouteMapScreen from '../screens/RouteMapScreen';
 import AlarmBanner from '../components/AlarmBanner';
 import ProfileSwitcherButton from '../components/ProfileSwitcherButton';
 import { useAlarmChecker } from '../hooks/useAlarmChecker';
@@ -173,6 +174,14 @@ const AppNavigator = () => {
           name="Paywall"
           component={PaywallScreen}
           options={{ presentation: 'fullScreenModal' }}
+        />
+        <Stack.Screen
+          name="RouteMap"
+          component={RouteMapScreen}
+          options={{
+            // Arrastrar el mapa desde el borde no tiene que cerrar la pantalla.
+            gestureEnabled: false,
+          }}
         />
       </Stack.Navigator>
     </NavigationContainer>

@@ -985,6 +985,12 @@ export default {
     directoryTitle: 'All your clients, in the Directory',
     directoryBody: 'Everyone is there, with or without a day. Occasional buyers stay with "no fixed day" and you schedule them with "+ Visit".',
   },
+  routeMap: {
+    title: 'Route map',
+    subtitle: 'Your clients on the map and the order of the route',
+    loadError: 'The map could not be loaded. Check your connection and try again.',
+    retry: 'Try again',
+  },
   liveTracking: {
     channel: 'Live location',
     notificationTitle: "Sharing the truck's location",

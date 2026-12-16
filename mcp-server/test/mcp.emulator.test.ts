@@ -728,6 +728,27 @@ describeWithEmulator('RutaWater MCP contra el emulador', () => {
     expect(written.despues).toMatchObject({ direccion: 'Colonia 1' });
   });
 
+  test('fusionar duplicados conserva todas las fotos de la casa', async () => {
+    const photo = (id: string) => ({ id, at: 1 });
+    await db.doc('clients/copiaFotos').set(client({
+      name: 'Casa Fotos', freq: 'on_demand', visitDay: 'Sin Asignar', visitDays: [], address: 'Calle 7', phone: '099777111',
+      addresses: [{ id: 'a1', type: 'home', address: 'Calle 7', mapsLink: '', lat: '', lng: '' }],
+      housePhotos: { a1: photo('f1'), 'a1#2': photo('f2'), 'a1#3': photo('f3') },
+    }));
+    await db.doc('clients/quedaFotos').set(client({
+      name: 'Casa Fotos', address: 'Calle 7', phone: '099777111',
+      addresses: [{ id: 'b1', type: 'home', address: 'Calle 7', mapsLink: '', lat: '', lng: '' }],
+    }));
+    const account = await loadAccount(db, UID);
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fusiones-'));
+    const merged = await mergeClients(db, account, 'copiaFotos', 'quedaFotos', true, dir, {
+      clients: (await db.collection('clients').get()).docs.map((doc) => ({ ...doc.data(), id: doc.id }) as any), debts: [], transfers: [],
+    });
+    expect(merged).toMatchObject({ cambiado: true, cliente_id: 'quedaFotos' });
+    expect((await db.doc('clients/quedaFotos').get()).data()!.housePhotos)
+      .toEqual({ b1: photo('f1'), 'b1#2': photo('f2'), 'b1#3': photo('f3') });
+  });
+
   test('fusionar duplicados: queda la de agenda con los datos de la copia, mueve deuda y Parentesco, y se deshace', async () => {
     const batch = db.batch();
     // Copia de directorio = la ficha original del cliente (su id es el customerId de la de agenda).

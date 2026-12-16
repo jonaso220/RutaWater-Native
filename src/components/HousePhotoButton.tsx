@@ -1,6 +1,6 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ActivityIndicator, Alert, Image, Linking, Pressable, StyleSheet, Text, TouchableOpacity, View,
+  ActivityIndicator, Alert, Image, Linking, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View,
 } from 'react-native';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import { useTranslation } from 'react-i18next';
@@ -10,14 +10,14 @@ import {
 import { fbAuth } from '../config/firebase';
 import { reportError } from '../lib/crashReporting';
 import {
-  HousePhotoTooLargeError, loadHousePhoto, removeHousePhoto, saveHousePhoto,
+  HousePhotoLimitError, HousePhotoTooLargeError, loadHousePhoto, removeHousePhoto, saveHousePhoto,
 } from '../services/housePhotos';
 import { useClientsStore } from '../stores/clientsStore';
 import { useTheme } from '../theme/ThemeContext';
 import { ThemeColors } from '../theme/colors';
 import { Client } from '../types';
 import { getClientLocationForDay } from '../utils/clientAddresses';
-import { getHousePhoto } from '../utils/housePhotos';
+import { MAX_HOUSE_PHOTOS, getHousePhotos } from '../utils/housePhotos';
 import ModalOverlay from './ModalOverlay';
 
 // Achicada y recomprimida: pesa poco, entra en un documento de Firestore y
@@ -33,7 +33,53 @@ interface Props {
   fontScale?: number;
 }
 
-type ImageState = { id: string; uri: string | null; status: 'loading' | 'ready' | 'missing' };
+const HousePhotoPage: React.FC<{
+  photoId: string;
+  width: number;
+  label: string;
+  fontScale: number;
+}> = ({ photoId, width, label, fontScale }) => {
+  const { colors } = useTheme();
+  const { t } = useTranslation();
+  const styles = useMemo(() => getStyles(colors, fontScale), [colors, fontScale]);
+  // undefined: cargando; null: no se pudo.
+  const [uri, setUri] = useState<string | null | undefined>(undefined);
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+    setUri(undefined);
+    loadHousePhoto(photoId)
+      .catch(() => null)
+      .then((loaded) => { if (active) setUri(loaded); });
+    return () => { active = false; };
+  }, [photoId, attempt]);
+
+  return (
+    <View style={[styles.page, { width }]}>
+      {uri === undefined && <ActivityIndicator size="large" color={colors.primary} />}
+      {!!uri && (
+        <Image
+          source={{ uri }}
+          style={styles.image}
+          resizeMode="contain"
+          accessible
+          accessibilityRole="image"
+          accessibilityLabel={label}
+        />
+      )}
+      {uri === null && (
+        <View style={styles.empty}>
+          <Ionicons name="cloud-offline-outline" size={Math.round(40 * fontScale)} color={colors.textHint} />
+          <Text style={styles.emptyText}>{t('housePhoto.loadError')}</Text>
+          <TouchableOpacity onPress={() => setAttempt((n) => n + 1)} style={styles.retry} accessibilityRole="button">
+            <Text style={styles.retryText}>{t('housePhoto.retry')}</Text>
+          </TouchableOpacity>
+        </View>
+      )}
+    </View>
+  );
+};
 
 const HousePhotoModal: React.FC<Props & { visible: boolean; onClose: () => void }> = ({
   client, visitDay, fontScale = 1, visible, onClose,
@@ -42,24 +88,44 @@ const HousePhotoModal: React.FC<Props & { visible: boolean; onClose: () => void 
   const { t, i18n } = useTranslation();
   const s = (v: number) => Math.round(v * fontScale);
   const styles = useMemo(() => getStyles(colors, fontScale), [colors, fontScale]);
-  const photo = getHousePhoto(client, visitDay);
-  const photoId = photo?.id;
+  const photos = getHousePhotos(client, visitDay);
   const address = getClientLocationForDay(client, visitDay).address;
-  const [image, setImage] = useState<ImageState | null>(null);
-  const [attempt, setAttempt] = useState(0);
+  const [page, setPage] = useState(0);
+  const [pageWidth, setPageWidth] = useState(0);
   const [busy, setBusy] = useState(false);
+  const pager = useRef<ScrollView>(null);
+  // Foto recién guardada: se muestra apenas aparece en la ficha.
+  const showId = useRef<string | null>(null);
+  const total = photos.length;
+  const full = total >= MAX_HOUSE_PHOTOS;
+  const index = Math.min(page, Math.max(total - 1, 0));
+  const photo = total ? photos[index] : null;
+  const photoIds = photos.map(({ id }) => id).join('|');
+
+  const pageRef = useRef(0);
+  const markPage = (target: number) => {
+    pageRef.current = target;
+    setPage(target);
+  };
+  const goTo = (target: number, animated: boolean) => {
+    markPage(target);
+    pager.current?.scrollTo({ x: target * pageWidth, animated });
+  };
 
   useEffect(() => {
-    if (!visible || !photoId) return undefined;
-    let active = true;
-    setImage({ id: photoId, uri: null, status: 'loading' });
-    loadHousePhoto(photoId)
-      .catch(() => null)
-      .then((uri) => {
-        if (active) setImage({ id: photoId, uri, status: uri ? 'ready' : 'missing' });
-      });
-    return () => { active = false; };
-  }, [visible, photoId, attempt]);
+    if (!visible) markPage(0);
+  }, [visible]);
+
+  // Al sumar, quitar o girar el teléfono, el carrusel queda en la foto que corresponde.
+  const syncPager = () => {
+    const added = showId.current ? photos.findIndex(({ id }) => id === showId.current) : -1;
+    if (added >= 0) showId.current = null;
+    goTo(added >= 0 ? added : index, false);
+  };
+  useEffect(() => {
+    if (visible && pageWidth && !busy) syncPager();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visible, photoIds, pageWidth, busy]);
 
   const change = () => ({
     client,
@@ -70,7 +136,7 @@ const HousePhotoModal: React.FC<Props & { visible: boolean; onClose: () => void 
     groupId: client.groupId || undefined,
   });
 
-  const pick = async (source: 'camera' | 'library') => {
+  const pick = async (source: 'camera' | 'library', replaceId: string | null = null) => {
     if (busy) return;
     setBusy(true);
     try {
@@ -91,10 +157,12 @@ const HousePhotoModal: React.FC<Props & { visible: boolean; onClose: () => void 
       }
       const base64 = result.assets?.[0]?.base64;
       if (result.errorCode || !base64) throw new Error(result.errorMessage || result.errorCode || 'No image data');
-      await saveHousePhoto(change(), base64);
+      showId.current = await saveHousePhoto(change(), base64, replaceId);
     } catch (error) {
       if (error instanceof HousePhotoTooLargeError) {
         Alert.alert(t('error'), t('housePhoto.tooLarge'));
+      } else if (error instanceof HousePhotoLimitError) {
+        Alert.alert(t('housePhoto.title'), t('housePhoto.limit', { max: MAX_HOUSE_PHOTOS }));
       } else {
         reportError(error, 'Error saving house photo');
         Alert.alert(t('error'), t('housePhoto.saveError'));
@@ -105,6 +173,9 @@ const HousePhotoModal: React.FC<Props & { visible: boolean; onClose: () => void 
   };
 
   const confirmRemove = () => {
+    if (!photo) return;
+    const { id } = photo;
+    const isLast = total === 1;
     Alert.alert(t('housePhoto.removeTitle'), t('housePhoto.removeMessage'), [
       { text: t('cancel'), style: 'cancel' },
       {
@@ -113,8 +184,8 @@ const HousePhotoModal: React.FC<Props & { visible: boolean; onClose: () => void 
         onPress: async () => {
           setBusy(true);
           try {
-            await removeHousePhoto(change());
-            onClose();
+            await removeHousePhoto(change(), id);
+            if (isLast) onClose();
           } catch (error) {
             reportError(error, 'Error removing house photo');
             Alert.alert(t('error'), t('housePhoto.saveError'));
@@ -126,33 +197,57 @@ const HousePhotoModal: React.FC<Props & { visible: boolean; onClose: () => void 
     ]);
   };
 
-  // Al reemplazarla, la imagen anterior no debe verse como si fuera la nueva.
-  const current = image && image.id === photoId ? image : null;
-  const loading = busy || (!!photoId && (!current || current.status === 'loading'));
+  const confirmChange = () => {
+    if (!photo) return;
+    const { id } = photo;
+    Alert.alert(t('housePhoto.change'), undefined, [
+      { text: t('housePhoto.take'), onPress: () => { pick('camera', id); } },
+      { text: t('housePhoto.choose'), onPress: () => { pick('library', id); } },
+      { text: t('cancel'), style: 'cancel' },
+    ]);
+  };
 
-  const renderPhoto = () => {
-    if (loading) return <ActivityIndicator size="large" color={colors.primary} />;
-    if (current?.uri) {
+  const renderPhotos = () => {
+    if (busy) return <ActivityIndicator size="large" color={colors.primary} />;
+    if (!total) {
       return (
-        <Image
-          source={{ uri: current.uri }}
-          style={styles.image}
-          resizeMode="contain"
-          accessibilityRole="image"
-          accessibilityLabel={`${t('housePhoto.title')}: ${client.name}`}
-        />
+        <View style={styles.empty}>
+          <Ionicons name="home-outline" size={s(40)} color={colors.textHint} />
+          <Text style={styles.emptyText}>{t('housePhoto.empty')}</Text>
+        </View>
       );
     }
+    if (!pageWidth) return null;
     return (
-      <View style={styles.empty}>
-        <Ionicons name={photoId ? 'cloud-offline-outline' : 'home-outline'} size={s(40)} color={colors.textHint} />
-        <Text style={styles.emptyText}>{t(photoId ? 'housePhoto.loadError' : 'housePhoto.empty')}</Text>
-        {!!photoId && (
-          <TouchableOpacity onPress={() => setAttempt((n) => n + 1)} style={styles.retry} accessibilityRole="button">
-            <Text style={styles.retryText}>{t('housePhoto.retry')}</Text>
-          </TouchableOpacity>
-        )}
-      </View>
+      <ScrollView
+        ref={pager}
+        horizontal
+        pagingEnabled
+        scrollEnabled={total > 1}
+        showsHorizontalScrollIndicator={false}
+        style={styles.pager}
+        // Recién montado todavía no tiene ancho y descarta el scrollTo de arriba:
+        // sin esto se vería una foto y los botones actuarían sobre otra.
+        onContentSizeChange={() => {
+          pager.current?.scrollTo({ x: pageRef.current * pageWidth, animated: false });
+        }}
+        onMomentumScrollEnd={({ nativeEvent }) => {
+          markPage(Math.max(0, Math.min(total - 1, Math.round(nativeEvent.contentOffset.x / pageWidth))));
+        }}
+      >
+        {photos.map(({ id }, position) => (
+          <HousePhotoPage
+            key={id}
+            photoId={id}
+            width={pageWidth}
+            fontScale={fontScale}
+            label={[
+              `${t('housePhoto.title')}: ${client.name}`,
+              ...(total > 1 ? [t('housePhoto.position', { n: position + 1, total })] : []),
+            ].join('. ')}
+          />
+        ))}
+      </ScrollView>
     );
   };
 
@@ -181,45 +276,82 @@ const HousePhotoModal: React.FC<Props & { visible: boolean; onClose: () => void 
             </TouchableOpacity>
           </View>
 
-          <View style={styles.frame}>{renderPhoto()}</View>
+          <View
+            style={styles.frame}
+            onLayout={({ nativeEvent }) => setPageWidth(nativeEvent.layout.width)}
+          >
+            {renderPhotos()}
+          </View>
+          {total > 1 && (
+            <View style={styles.dots}>
+              {photos.map(({ id }, position) => (
+                <TouchableOpacity
+                  key={id}
+                  onPress={() => goTo(position, true)}
+                  disabled={busy}
+                  style={styles.dotTarget}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: position === index }}
+                  accessibilityLabel={t('housePhoto.position', { n: position + 1, total })}
+                >
+                  <View style={[styles.dot, position === index && styles.dotActive]} />
+                </TouchableOpacity>
+              ))}
+            </View>
+          )}
           {!!photo?.at && (
             <Text style={styles.date}>
               {t('housePhoto.savedOn', { date: new Date(photo.at).toLocaleDateString(i18n.language) })}
             </Text>
           )}
 
-          <View style={styles.buttons}>
-            <TouchableOpacity
-              style={[styles.button, !photoId && styles.buttonPrimary, busy && styles.disabled]}
-              onPress={() => pick('camera')}
-              disabled={busy}
-              accessibilityRole="button"
-            >
-              <Ionicons name="camera-outline" size={s(19)} color={photoId ? colors.primary : colors.textWhite} />
-              <Text style={[styles.buttonText, !photoId && styles.buttonTextPrimary]}>
-                {t(photoId ? 'housePhoto.retake' : 'housePhoto.take')}
-              </Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.button, busy && styles.disabled]}
-              onPress={() => pick('library')}
-              disabled={busy}
-              accessibilityRole="button"
-            >
-              <Ionicons name="images-outline" size={s(19)} color={colors.primary} />
-              <Text style={styles.buttonText}>{t('housePhoto.choose')}</Text>
-            </TouchableOpacity>
-          </View>
-          {!!photoId && (
-            <TouchableOpacity
-              style={[styles.removeButton, busy && styles.disabled]}
-              onPress={confirmRemove}
-              disabled={busy}
-              accessibilityRole="button"
-            >
-              <Ionicons name="trash-outline" size={s(17)} color={colors.danger} />
-              <Text style={styles.removeText}>{t('housePhoto.remove')}</Text>
-            </TouchableOpacity>
+          {full ? (
+            <Text style={styles.limit}>{t('housePhoto.limit', { max: MAX_HOUSE_PHOTOS })}</Text>
+          ) : (
+            <View style={styles.buttons}>
+              <TouchableOpacity
+                style={[styles.button, !total && styles.buttonPrimary, busy && styles.disabled]}
+                onPress={() => pick('camera')}
+                disabled={busy}
+                accessibilityRole="button"
+              >
+                <Ionicons name="camera-outline" size={s(19)} color={total ? colors.primary : colors.textWhite} />
+                <Text style={[styles.buttonText, !total && styles.buttonTextPrimary]}>
+                  {t(total ? 'housePhoto.takeAnother' : 'housePhoto.take')}
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.button, busy && styles.disabled]}
+                onPress={() => pick('library')}
+                disabled={busy}
+                accessibilityRole="button"
+              >
+                <Ionicons name="images-outline" size={s(19)} color={colors.primary} />
+                <Text style={styles.buttonText}>{t(total ? 'housePhoto.chooseAnother' : 'housePhoto.choose')}</Text>
+              </TouchableOpacity>
+            </View>
+          )}
+          {!!photo && (
+            <View style={styles.photoActions}>
+              <TouchableOpacity
+                style={[styles.photoAction, busy && styles.disabled]}
+                onPress={confirmChange}
+                disabled={busy}
+                accessibilityRole="button"
+              >
+                <Ionicons name="sync-outline" size={s(17)} color={colors.primary} />
+                <Text style={styles.changeText}>{t('housePhoto.change')}</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.photoAction, busy && styles.disabled]}
+                onPress={confirmRemove}
+                disabled={busy}
+                accessibilityRole="button"
+              >
+                <Ionicons name="trash-outline" size={s(17)} color={colors.danger} />
+                <Text style={styles.removeText}>{t('housePhoto.remove')}</Text>
+              </TouchableOpacity>
+            </View>
           )}
         </View>
       </View>
@@ -235,7 +367,7 @@ const HousePhotoButton: React.FC<Props> = ({ client, visitDay, fontScale = 1 }) 
   const [open, setOpen] = useState(false);
   // Se monta al primer uso: cientos de tarjetas no cargan cada una su modal.
   const [mounted, setMounted] = useState(false);
-  const hasPhoto = !!getHousePhoto(client, visitDay);
+  const hasPhoto = getHousePhotos(client, visitDay).length > 0;
   const label = t(hasPhoto ? 'housePhoto.view' : 'housePhoto.add');
 
   return (
@@ -322,6 +454,8 @@ const getStyles = (colors: ThemeColors, scale: number) => {
       justifyContent: 'center',
       alignItems: 'center',
     },
+    pager: { alignSelf: 'stretch', flex: 1 },
+    page: { height: '100%', justifyContent: 'center', alignItems: 'center' },
     image: { width: '100%', height: '100%' },
     empty: { alignItems: 'center', gap: s(10), paddingHorizontal: s(24) },
     emptyText: { color: colors.textMuted, fontSize: s(14), lineHeight: s(20), textAlign: 'center' },
@@ -344,14 +478,21 @@ const getStyles = (colors: ThemeColors, scale: number) => {
     buttonPrimary: { backgroundColor: colors.primary },
     buttonText: { color: colors.primary, fontSize: s(15), fontWeight: '700', flexShrink: 1 },
     buttonTextPrimary: { color: colors.textWhite },
-    removeButton: {
+    dots: { flexDirection: 'row', justifyContent: 'center', marginTop: s(4) },
+    dotTarget: { width: s(32), height: s(24), justifyContent: 'center', alignItems: 'center' },
+    dot: { width: s(8), height: s(8), borderRadius: s(4), backgroundColor: colors.textHint, opacity: 0.5 },
+    dotActive: { width: s(10), height: s(10), borderRadius: s(5), backgroundColor: colors.primary, opacity: 1 },
+    limit: { color: colors.textMuted, fontSize: s(13), lineHeight: s(18), marginTop: s(12), textAlign: 'center' },
+    photoActions: { flexDirection: 'row', gap: s(10), marginTop: s(4) },
+    photoAction: {
+      flex: 1,
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'center',
       gap: s(6),
       minHeight: s(44),
-      marginTop: s(4),
     },
+    changeText: { color: colors.primary, fontSize: s(14), fontWeight: '600' },
     removeText: { color: colors.danger, fontSize: s(14), fontWeight: '600' },
     disabled: { opacity: 0.5 },
   });

@@ -55,8 +55,8 @@ export interface Client {
   // `products` / `isStarred`, que es lo único que conocen versiones anteriores.
   productsByDay?: Record<string, Record<string, string | number>>;
   starredByDay?: Record<string, boolean>;
-  // Foto del frente de cada dirección (id de `addresses` → foto). La imagen va
-  // aparte, en 'client_photos'.
+  // Fotos del frente de cada dirección (id de `addresses` → foto; las que siguen
+  // a la primera, con «#2», «#3»). Cada imagen va aparte, en 'client_photos'.
   housePhotos?: Record<string, HousePhotoRef>;
   notes: string;
   // Datos de facturación opcionales (Uruguay: RUT + razón social). Ausentes

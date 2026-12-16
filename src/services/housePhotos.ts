@@ -4,8 +4,8 @@ import type { Client, HousePhotoRef } from '../types';
 import { getStableClientId } from '../utils/clientIdentity';
 import { dataScopeFields } from '../utils/dataScope';
 import {
-  CLIENT_PHOTOS_COLLECTION, MAX_PHOTO_BASE64_LENGTH, carryOverHousePhotos, getHousePhoto,
-  housePhotoUri, replaceHousePhoto, unusedHousePhotoIds, withHousePhoto,
+  CLIENT_PHOTOS_COLLECTION, MAX_HOUSE_PHOTOS, MAX_PHOTO_BASE64_LENGTH, addHousePhotoBeside, carryOverHousePhotos,
+  getHousePhotos, housePhotoUri, replaceHousePhoto, unusedHousePhotoIds, withHousePhotos,
 } from '../utils/housePhotos';
 import { settleWriteWithinGrace } from '../utils/pendingWrite';
 
@@ -46,20 +46,28 @@ const deletePhotos = (ids: string[]): void => {
   });
 };
 
+export class HousePhotoTooLargeError extends Error {}
+export class HousePhotoLimitError extends Error {}
+
 interface HousePhotoChange {
   client: Client;
   day?: string | null;
-  // Todas las fichas cargadas: las del mismo cliente quedan con la misma foto.
+  // Todas las fichas cargadas: las del mismo cliente quedan con las mismas fotos.
   clients: Client[];
   userId: string;
   groupId?: string;
 }
 
+/** Suma una foto (`oldId` null), o reemplaza o quita (`base64` null) la indicada. */
 const applyPhoto = async (
-  { client, day, clients, userId, groupId }: HousePhotoChange, base64: string | null,
-): Promise<void> => {
+  { client, day, clients, userId, groupId }: HousePhotoChange, oldId: string | null, base64: string | null,
+): Promise<string | null> => {
   const current = clients.find((candidate) => candidate.id === client.id) || client;
-  const previous = getHousePhoto(current, day);
+  const before = getHousePhotos(current, day);
+  const previous = before.find(({ id }) => id === oldId);
+  // Otro teléfono pudo quitarla, o completar el lugar, con esta pantalla abierta.
+  if (oldId && !previous && !base64) return null;
+  if (!previous && base64 && before.length >= MAX_HOUSE_PHOTOS) throw new HousePhotoLimitError();
   const ref = base64 ? db.collection(CLIENT_PHOTOS_COLLECTION).doc() : null;
   const photo: HousePhotoRef | null = ref ? { id: ref.id, at: Date.now() } : null;
   const batch = db.batch();
@@ -69,15 +77,20 @@ const applyPhoto = async (
     });
   }
 
-  const updated: Client = { ...current, housePhotos: withHousePhoto(current, day, photo) };
-  // Solo la foto nueva, para las otras fichas del cliente con esa dirección sin foto.
-  const onlyNew = { ...current, housePhotos: withHousePhoto({ ...current, housePhotos: {} }, day, photo) };
+  const list = previous
+    ? before.flatMap((entry) => (entry !== previous ? [entry] : photo ? [photo] : []))
+    : [...before, ...(photo ? [photo] : [])];
+  const updated: Client = { ...current, housePhotos: withHousePhotos(current, day, list) };
+  // Solo esta dirección, para las otras fichas del cliente que la tienen sin fotos.
+  const onlyThisPlace = { ...current, housePhotos: withHousePhotos({ ...current, housePhotos: {} }, day, list) };
   const after = new Map<string, Client>([[current.id, updated]]);
   const stableId = getStableClientId(current);
   clients.forEach((other) => {
     if (other.id === current.id || other.isNote || getStableClientId(other) !== stableId) return;
-    const housePhotos = (previous && replaceHousePhoto(other, previous.id, photo))
-      || (photo && carryOverHousePhotos(onlyNew, other));
+    const housePhotos = (previous
+      ? replaceHousePhoto(other, previous.id, photo)
+      : photo && addHousePhotoBeside(other, before.map(({ id }) => id), photo))
+      || (photo && carryOverHousePhotos(onlyThisPlace, other));
     if (housePhotos) after.set(other.id, { ...other, housePhotos });
   });
   after.forEach((changed, id) => {
@@ -94,16 +107,20 @@ const applyPhoto = async (
     // La anterior se borra recién cuando el servidor confirmó el cambio.
     write.then(() => deletePhotos(unused), () => undefined);
   }
+  return ref ? ref.id : null;
 };
 
-export class HousePhotoTooLargeError extends Error {}
-
-export const saveHousePhoto = async (change: HousePhotoChange, base64: string): Promise<void> => {
+/** Guarda una foto más o, con `replaceId`, en el lugar de esa. Devuelve el id de la nueva. */
+export const saveHousePhoto = async (
+  change: HousePhotoChange, base64: string, replaceId: string | null = null,
+): Promise<string | null> => {
   if (base64.length >= MAX_PHOTO_BASE64_LENGTH) throw new HousePhotoTooLargeError();
-  await applyPhoto(change, base64);
+  return applyPhoto(change, replaceId, base64);
 };
 
-export const removeHousePhoto = (change: HousePhotoChange): Promise<void> => applyPhoto(change, null);
+export const removeHousePhoto = async (change: HousePhotoChange, photoId: string): Promise<void> => {
+  await applyPhoto(change, photoId, null);
+};
 
 /** Tras borrar fichas: elimina las fotos que ya no usa ninguna de las que quedan. */
 export const deleteUnusedHousePhotos = (deleted: Partial<Client>[], remaining: Partial<Client>[]): void =>

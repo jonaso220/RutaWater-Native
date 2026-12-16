@@ -37,7 +37,7 @@ import { getRelatedClientReference } from '../utils/clientIdentity';
 import { createClientDocument, isClientLimitError } from '../services/clientCreation';
 import { fillClientCoordinates, touchesLocation } from '../services/clientCoordinates';
 import { deleteUnusedHousePhotos } from '../services/housePhotos';
-import { carryOverHousePhotos, getHousePhoto, sanitizeHousePhotos, withHousePhoto } from '../utils/housePhotos';
+import { carryOverHousePhotos, getHousePhotos, sanitizeHousePhotos, withHousePhotos } from '../utils/housePhotos';
 import { clientVisitDays, dayFieldsAfterDaysChange, starUpdateForDay } from '../utils/clientDays';
 import { getClientPhoneSearchText, getClientPhones } from '../utils/clientPhones';
 import { ClientBillingInfo, sanitizeClientBillingInfo } from '../utils/clientBillingInfo';
@@ -1534,8 +1534,8 @@ export const useClients = ({ userId, groupId, scopeReadVersion = 0 }: UseClients
         mapsLink: client.mapsLink || '',
         notes: client.notes || '',
         ...sanitizeClientBillingInfo(client),
-        // La copia lleva una sola dirección: la foto que corresponde a esa.
-        housePhotos: withHousePhoto({}, null, getHousePhoto(client)),
+        // La copia lleva una sola dirección: las fotos que corresponden a esa.
+        housePhotos: withHousePhotos({}, null, getHousePhotos(client)),
         freq: 'on_demand',
         visitDay: 'Sin Asignar',
         visitDays: [],

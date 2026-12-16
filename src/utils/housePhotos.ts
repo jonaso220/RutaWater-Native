@@ -1,8 +1,8 @@
 import type { Client, HousePhotoRef } from '../types';
 import { getClientAddresses, getClientLocationForDay } from './clientAddresses';
 
-// Foto del frente de la casa. La ficha guarda solo la referencia, una por
-// dirección (id de `addresses` → foto), y la imagen va en su propio documento:
+// Fotos del frente de la casa. La ficha guarda solo las referencias, por
+// dirección (id de `addresses` → foto), y cada imagen va en su propio documento:
 // así la lista de clientes no carga las imágenes. Las fichas de un mismo
 // cliente (pedidos extra) pueden compartir la misma foto.
 
@@ -13,6 +13,9 @@ export const NO_ADDRESS_PHOTO_KEY = 'main';
 
 // Un documento de Firestore admite 1 MiB; las reglas cortan en este mismo valor.
 export const MAX_PHOTO_BASE64_LENGTH = 900_000;
+
+// Fotos por dirección.
+export const MAX_HOUSE_PHOTOS = 3;
 
 type PhotoMap = Record<string, HousePhotoRef>;
 
@@ -26,31 +29,47 @@ export const sanitizeHousePhotos = (value: unknown): PhotoMap => {
   return clean;
 };
 
+// Una dirección puede tener varias fotos. La primera conserva como clave el id
+// de la dirección, que es la única que conocen las versiones anteriores a la
+// 1.72; las demás suman «#2», «#3»… y esas versiones las dejan como están.
+const slotKey = (placeKey: string, index: number): string => (index ? `${placeKey}#${index + 1}` : placeKey);
+const placeKeyOf = (key: string): string => key.replace(/#\d+$/, '');
+const slotOf = (key: string): number => Number(/#(\d+)$/.exec(key)?.[1] || 1);
+
+const photosAt = (photos: PhotoMap, placeKey: string): HousePhotoRef[] => Object.keys(photos)
+  .filter((key) => placeKeyOf(key) === placeKey)
+  .sort((a, b) => slotOf(a) - slotOf(b))
+  .map((key) => photos[key]);
+
+const setPhotosAt = (photos: PhotoMap, placeKey: string, list: HousePhotoRef[]): void => {
+  Object.keys(photos).forEach((key) => { if (placeKeyOf(key) === placeKey) delete photos[key]; });
+  list.slice(0, MAX_HOUSE_PHOTOS).forEach((photo, index) => { photos[slotKey(placeKey, index)] = photo; });
+};
+
+const placeKeysOf = (photos: PhotoMap): string[] => [...new Set(Object.keys(photos).map(placeKeyOf))];
+
 const photoKeyForDay = (client: Partial<Client>, day?: string | null): string =>
   getClientLocationForDay(client, day).addressId || NO_ADDRESS_PHOTO_KEY;
 
 const hasSingleLocation = (client: Partial<Client>): boolean => getClientAddresses(client).length <= 1;
 
 /**
- * Foto de la dirección que se usa ese día. Con varias direcciones nunca se
- * muestra la de otra: llevaría a la casa equivocada.
+ * Fotos de la dirección que se usa ese día, en orden. Con varias direcciones
+ * nunca se muestran las de otra: llevarían a la casa equivocada.
  */
-export const getHousePhoto = (client: Partial<Client>, day?: string | null): HousePhotoRef | null => {
+export const getHousePhotos = (client: Partial<Client>, day?: string | null): HousePhotoRef[] => {
   const photos = sanitizeHousePhotos(client.housePhotos);
-  return photos[photoKeyForDay(client, day)]
-    || (hasSingleLocation(client) ? photos[NO_ADDRESS_PHOTO_KEY] : undefined)
-    || null;
+  const list = photosAt(photos, photoKeyForDay(client, day));
+  return !list.length && hasSingleLocation(client) ? photosAt(photos, NO_ADDRESS_PHOTO_KEY) : list;
 };
 
-/** Mapa de fotos de la ficha con la de ese día cambiada (o quitada, con null). */
-export const withHousePhoto = (
-  client: Partial<Client>, day: string | null | undefined, photo: HousePhotoRef | null,
+/** Mapa de fotos de la ficha con las de ese día cambiadas (o quitadas, con una lista vacía). */
+export const withHousePhotos = (
+  client: Partial<Client>, day: string | null | undefined, list: HousePhotoRef[],
 ): PhotoMap => {
   const photos = sanitizeHousePhotos(client.housePhotos);
-  const key = photoKeyForDay(client, day);
-  if (hasSingleLocation(client)) delete photos[NO_ADDRESS_PHOTO_KEY];
-  delete photos[key];
-  if (photo) photos[key] = photo;
+  if (hasSingleLocation(client)) setPhotosAt(photos, NO_ADDRESS_PHOTO_KEY, []);
+  setPhotosAt(photos, photoKeyForDay(client, day), list);
   return photos;
 };
 
@@ -59,18 +78,33 @@ export const replaceHousePhoto = (
   client: Partial<Client>, oldId: string, photo: HousePhotoRef | null,
 ): PhotoMap | null => {
   const photos = sanitizeHousePhotos(client.housePhotos);
-  const keys = Object.keys(photos).filter((key) => photos[key].id === oldId);
-  if (!keys.length) return null;
-  keys.forEach((key) => {
-    if (photo) photos[key] = photo;
-    else delete photos[key];
+  const places = placeKeysOf(photos).filter((place) => photosAt(photos, place).some(({ id }) => id === oldId));
+  if (!places.length) return null;
+  places.forEach((place) => {
+    setPhotosAt(photos, place, photosAt(photos, place)
+      .flatMap((entry) => (entry.id !== oldId ? [entry] : photo ? [photo] : [])));
   });
+  return photos;
+};
+
+/** El mismo mapa con `photo` sumada donde ya haya alguna de `besideIds`; null si no hay dónde. */
+export const addHousePhotoBeside = (
+  client: Partial<Client>, besideIds: string[], photo: HousePhotoRef,
+): PhotoMap | null => {
+  const photos = sanitizeHousePhotos(client.housePhotos);
+  const places = placeKeysOf(photos).filter((place) => {
+    const list = photosAt(photos, place);
+    return list.length < MAX_HOUSE_PHOTOS && list.some(({ id }) => besideIds.includes(id));
+  });
+  if (!places.length) return null;
+  places.forEach((place) => setPhotosAt(photos, place, [...photosAt(photos, place), photo]));
   return photos;
 };
 
 /**
  * Fotos de `from` que le faltan a `to`, emparejadas por dirección (mismo id, o
  * mismo texto o link de Maps). Para cuando la ficha de origen se va a borrar.
+ * Una dirección que ya tiene alguna foto queda como está.
  * Devuelve null si no hay nada que pasar.
  */
 export const carryOverHousePhotos = (from: Partial<Client>, to: Partial<Client>): PhotoMap | null => {
@@ -80,16 +114,16 @@ export const carryOverHousePhotos = (from: Partial<Client>, to: Partial<Client>)
   const toPlaces = getClientAddresses(to);
   const same = (a?: string, b?: string) => !!a?.trim() && a.trim().toLowerCase() === b?.trim().toLowerCase();
   let changed = false;
-  Object.entries(source).forEach(([key, photo]) => {
+  placeKeysOf(source).forEach((key) => {
     const place = fromPlaces.find((entry) => entry.id === key)
       || (fromPlaces.length === 1 && key === NO_ADDRESS_PHOTO_KEY ? fromPlaces[0] : undefined);
     const match = place && toPlaces.find((entry) =>
       same(entry.address, place.address) || same(entry.mapsLink, place.mapsLink));
     const targetKey = match?.id
       || (key === NO_ADDRESS_PHOTO_KEY && toPlaces.length <= 1 ? NO_ADDRESS_PHOTO_KEY : null);
-    if (!targetKey || target[targetKey]) return;
-    if (toPlaces.length <= 1 && target[NO_ADDRESS_PHOTO_KEY]) return;
-    target[targetKey] = photo;
+    if (!targetKey || photosAt(target, targetKey).length) return;
+    if (toPlaces.length <= 1 && photosAt(target, NO_ADDRESS_PHOTO_KEY).length) return;
+    setPhotosAt(target, targetKey, photosAt(source, key));
     changed = true;
   });
   return changed ? target : null;

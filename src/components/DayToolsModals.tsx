@@ -25,6 +25,7 @@ import ModalOverlay from './ModalOverlay';
 import { useTheme } from '../theme/ThemeContext';
 import { ThemeColors } from '../theme/colors';
 import { useLayout } from '../hooks/useLayout';
+import { useOnReturnToApp } from '../hooks/useOnReturnToApp';
 import { useClientsStore } from '../stores/clientsStore';
 import { Client } from '../types';
 import { reportError } from '../lib/crashReporting';
@@ -388,8 +389,8 @@ export const BroadcastModal: React.FC<BroadcastModalProps> = ({ visible, onClose
   const pending = recipients.filter((client) => !sent.has(client.id));
   const text = message.trim();
 
-  const sendTo = async (client: Client) => {
-    if (!text || openingRef.current) return;
+  const sendTo = async (client: Client): Promise<boolean> => {
+    if (!text || openingRef.current) return false;
     openingRef.current = true;
     try {
       await Linking.openURL(buildWhatsAppMessageUrl(normalizePhone(client.phone), text));
@@ -397,11 +398,33 @@ export const BroadcastModal: React.FC<BroadcastModalProps> = ({ visible, onClose
         const ids = prev[date] || [];
         return ids.includes(client.id) ? prev : { ...prev, [date]: [...ids, client.id] };
       });
+      return true;
     } catch {
       Alert.alert(t('error'), t('directory.errorWhatsApp'));
+      return false;
     } finally {
       openingRef.current = false;
     }
+  };
+
+  // «Enviar a todos»: abre el chat del primero y, cada vez que se vuelve de
+  // WhatsApp a la app, abre solo el del siguiente, hasta terminar la lista.
+  const [running, setRunning] = useState(false);
+  const sendNext = () => {
+    const next = pending[0];
+    if (!next || !text) { setRunning(false); return; }
+    void sendTo(next).then((opened) => { if (!opened) setRunning(false); });
+  };
+  useOnReturnToApp(running, sendNext);
+
+  // Al cerrar, cambiar el día o quedarse sin pendientes, la tanda se corta.
+  useEffect(() => { setRunning(false); }, [visible, date]);
+  useEffect(() => { if (pending.length === 0) setRunning(false); }, [pending.length]);
+
+  const sendToAll = () => {
+    if (!text || pending.length === 0) return;
+    setRunning(true);
+    sendNext();
   };
 
   const resetSent = () => setSentByDate((prev) => ({ ...prev, [date]: [] }));
@@ -441,17 +464,38 @@ export const BroadcastModal: React.FC<BroadcastModalProps> = ({ visible, onClose
 
       {recipients.length > 0 ? (
         pending.length > 0 ? (
-          <TouchableOpacity
-            style={[styles.whatsappBtn, !text && styles.btnDisabled]}
-            onPress={() => { void sendTo(pending[0]); }}
-            disabled={!text}
-            accessibilityRole="button"
-          >
-            <Ionicons name="logo-whatsapp" size={18} color={colors.textWhite} />
-            <Text style={styles.primaryBtnText} numberOfLines={1}>
-              {t('dayTools.broadcastNext', { name: pending[0].name })}
-            </Text>
-          </TouchableOpacity>
+          running ? (
+            <>
+              <Text style={styles.runningText}>
+                {t('dayTools.broadcastRunning', { name: pending[0].name })}
+              </Text>
+              <TouchableOpacity
+                style={styles.secondaryBtn}
+                onPress={() => setRunning(false)}
+                accessibilityRole="button"
+              >
+                <Ionicons name="stop-circle-outline" size={18} color={colors.textMuted} />
+                <Text style={styles.secondaryBtnText}>{t('dayTools.broadcastStop')}</Text>
+              </TouchableOpacity>
+            </>
+          ) : (
+            <>
+              <TouchableOpacity
+                style={[styles.whatsappBtn, !text && styles.btnDisabled]}
+                onPress={sendToAll}
+                disabled={!text}
+                accessibilityRole="button"
+              >
+                <Ionicons name="logo-whatsapp" size={18} color={colors.textWhite} />
+                <Text style={styles.primaryBtnText} numberOfLines={1}>
+                  {pending.length === recipients.length
+                    ? t('dayTools.broadcastAll', { count: pending.length })
+                    : t('dayTools.broadcastAllRest', { count: pending.length })}
+                </Text>
+              </TouchableOpacity>
+              <Text style={styles.hint}>{t('dayTools.broadcastAllHint')}</Text>
+            </>
+          )
         ) : (
           <TouchableOpacity style={styles.secondaryBtn} onPress={resetSent} accessibilityRole="button">
             <Ionicons name="refresh" size={18} color={colors.textMuted} />
@@ -479,9 +523,9 @@ export const BroadcastModal: React.FC<BroadcastModalProps> = ({ visible, onClose
               </Text>
             </View>
             <TouchableOpacity
-              style={[styles.rowBtn, !text && styles.btnDisabled]}
+              style={[styles.rowBtn, (!text || running) && styles.btnDisabled]}
               onPress={() => { void sendTo(client); }}
-              disabled={!text}
+              disabled={!text || running}
               accessibilityRole="button"
               accessibilityLabel={t('dayTools.broadcastSendTo', { name: client.name })}
             >
@@ -570,6 +614,7 @@ const getStyles = (colors: ThemeColors, isTablet: boolean, modalWidth?: number, 
     switchTitle: { fontSize: s(15), fontWeight: '600', color: colors.textPrimary },
     hint: { fontSize: s(13), color: colors.textHint, marginTop: s(2) },
     warning: { fontSize: s(13), color: colors.danger, marginTop: s(6) },
+    runningText: { fontSize: s(14), fontWeight: '600', color: colors.textPrimary, marginTop: s(12) },
     divider: { height: 1, backgroundColor: colors.sectionBackground, marginVertical: s(14) },
     countTitle: { fontSize: s(16), fontWeight: '700', color: colors.textPrimary },
     messageInput: {

@@ -63,8 +63,8 @@ export const syncProfileIds = async (db: Firestore, uid: string): Promise<string
           ...members,
           [uid]: {
             role: 'admin',
-            name: typeof userData.displayName === 'string' ? userData.displayName : '',
-            email: typeof userData.email === 'string' ? userData.email : '',
+            name: typeof userData?.displayName === 'string' ? userData.displayName : '',
+            email: typeof userData?.email === 'string' ? userData.email : '',
           },
         },
       });

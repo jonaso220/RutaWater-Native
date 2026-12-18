@@ -2,7 +2,7 @@ import 'react-native-get-random-values';
 import Geolocation, { GeolocationError, GeolocationResponse } from '@react-native-community/geolocation';
 import { firebase } from '@react-native-firebase/database';
 import auth from '@react-native-firebase/auth';
-import notifee, { AndroidForegroundServiceType, AndroidImportance } from '@notifee/react-native';
+import notifee, { AndroidForegroundServiceType, AndroidImportance, AuthorizationStatus } from '@notifee/react-native';
 import { PermissionsAndroid, Platform } from 'react-native';
 import i18n from '../i18n';
 import { reportError } from '../lib/crashReporting';
@@ -53,6 +53,7 @@ export const registerLiveTrackingService = (): void => {
 // está negado. Igual, «En camino» nunca espera más que esto para abrir WhatsApp.
 const PERMISSION_TIMEOUT_MS = 20000;
 const START_TIMEOUT_MS = 25000;
+const NOTIFICATION_PERMISSION_TIMEOUT_MS = 20000;
 
 const requestPermission = async (): Promise<boolean> => {
   if (Platform.OS === 'android') {
@@ -93,7 +94,12 @@ const startAndroidService = async (): Promise<void> => {
   if (Platform.OS !== 'android') return;
   // Android 13+: sin este permiso la notificación (y su botón «Dejar de
   // compartir») queda oculta. Si lo niegan, el servicio arranca igual.
-  await notifee.requestPermission().catch(() => {});
+  // Con RN 0.77 pedir un permiso ya concedido puede no resolverse nunca (ver
+  // requestNotificationPermission): se consulta antes, y el pedido tiene tope.
+  const settings = await notifee.getNotificationSettings().catch(() => null);
+  if (!settings || settings.authorizationStatus < AuthorizationStatus.AUTHORIZED) {
+    await withTimeout(notifee.requestPermission(), NOTIFICATION_PERMISSION_TIMEOUT_MS, null);
+  }
   await notifee.createChannel({ id: CHANNEL_ID, name: i18n.t('liveTracking.channel'), importance: AndroidImportance.LOW });
   await notifee.displayNotification({
     id: NOTIFICATION_ID,

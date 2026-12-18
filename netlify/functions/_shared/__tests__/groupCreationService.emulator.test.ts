@@ -52,6 +52,7 @@ describeWithEmulator('resumable group creation against Firestore emulator', () =
       'clients',
       'debts',
       'transfers',
+      'deliveries',
       'client_photos',
       'client_credits',
       'settings',
@@ -72,6 +73,10 @@ describeWithEmulator('resumable group creation against Firestore emulator', () =
       // A personal credit balance movement moves with the clients.
       db.collection('client_credits').doc('personal-credit').set({
         userId: identity.uid, clientId: 'personal-0001', amount: 300, kind: 'deposit',
+      }),
+      // Visits recorded before the group existed move too.
+      db.collection('deliveries').doc('personal-0001_2026-08-03').set({
+        userId: identity.uid, clientId: 'personal-0001', occurrence: '2026-08-03',
       }),
       db.collection('settings').doc(identity.uid).set({
         catalog: ['water', 'soda'],
@@ -131,6 +136,10 @@ describeWithEmulator('resumable group creation against Firestore emulator', () =
       .toEqual({ userId: identity.uid, groupId: 'existing-profile', name: 'Do not absorb' });
     expect((await db.collection('client_credits').doc('personal-credit').get()).data()).toEqual({
       userId: identity.uid, clientId: 'personal-0001', amount: 300, kind: 'deposit',
+      groupId: initialized.groupId, scopeKey: `scope:${initialized.groupId}`,
+    });
+    expect((await db.collection('deliveries').doc('personal-0001_2026-08-03').get()).data()).toEqual({
+      userId: identity.uid, clientId: 'personal-0001', occurrence: '2026-08-03',
       groupId: initialized.groupId, scopeKey: `scope:${initialized.groupId}`,
     });
     expect((await db.collection('settings').doc(identity.uid).get()).data()).toEqual({

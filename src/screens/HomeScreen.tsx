@@ -1080,7 +1080,19 @@ const HomeScreen = () => {
   const closeProfileSwitcher = useCallback(() => setProfileSwitcherVisible(false), [setProfileSwitcherVisible]);
   const closeCalendar = useCallback(() => setShowCalendar(false), []);
   const openDebtsSheet = useCallback(() => setShowDebtsSheet(true), []);
-  usePaymentReminders(clients, debts, user?.uid, openDebtsSheet);
+  const reminderProfiles = useProfileStore((s) => s.profiles);
+  const reminderProfile = useProfileStore((s) => s.activeProfile);
+  const profilesLoaded = useProfileStore((s) => s.loaded);
+  const reminderScope = useMemo(() => (
+    profilesLoaded && reminderProfile
+      ? {
+        id: reminderProfile.id,
+        known: reminderProfiles.map((profile) => profile.id),
+        label: reminderProfiles.length > 1 ? reminderProfile.name : undefined,
+      }
+      : undefined
+  ), [profilesLoaded, reminderProfile, reminderProfiles]);
+  usePaymentReminders(clients, debts, user?.uid, openDebtsSheet, reminderScope, !loading);
   const savePaymentSchedule = useCallback(async (clientId: string, schedule: PaymentSchedule | null) => {
     const value = schedule?.remind && user?.uid ? { ...schedule, remindBy: user.uid } : schedule;
     const saved = await updateClient(clientId, { paymentSchedule: value });

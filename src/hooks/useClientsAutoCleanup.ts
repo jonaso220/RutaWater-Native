@@ -3,6 +3,8 @@ import { reportError } from '../lib/crashReporting';
 import { db } from '../config/firebase';
 import { Client } from '../types';
 import { getDirectoryDeliveryHistoryUpdate } from '../utils/recency';
+import { planClearCompleted } from '../utils/clearCompleted';
+import { newVisitId } from '../utils/visitCompletion';
 
 /**
  * One-shot maintenance pass that runs the first time a scope's clients are
@@ -17,7 +19,10 @@ import { getDirectoryDeliveryHistoryUpdate } from '../utils/recency';
  *   2. Completed one-shot clients (`freq === 'once'`, `isCompleted`,
  *      `specificDate` in the past) — flipped back to `on_demand` with
  *      `visitDay: 'Sin Asignar'`, so the client survives in the
- *      directory but no longer occupies a day slot.
+ *      directory but no longer occupies a day slot. Only when the customer
+ *      has no other record: the extra order of a client who is already on the
+ *      route stays completed until «Borrar completados» removes it, instead
+ *      of becoming a second copy of that client in the directory.
  *
  * Runs once per scope (reparto/grupo) per session, and only after the active
  * profile is actually known (`ready`): at boot the cached clients snapshot
@@ -60,9 +65,19 @@ export const useClientsAutoCleanup = (clients: Client[], scopeKey: string, ready
     );
     if (expiredCompleted.length === 0) return;
 
+    // Same decision as «Borrar completados» (planClearCompleted). This pass
+    // never deletes a real client by itself, so it only applies the records
+    // that plan sends back to the directory.
+    const toDirectory = new Set(
+      planClearCompleted(expiredCompleted.filter((c) => !c.isNote), clients).actions
+        .filter((action) => action.kind === 'to-directory')
+        .map((action) => action.client.id),
+    );
+    const pending = expiredCompleted.filter((c) => c.isNote || toDirectory.has(c.id));
+
     const batchSize = 450;
-    for (let i = 0; i < expiredCompleted.length; i += batchSize) {
-      const chunk = expiredCompleted.slice(i, i + batchSize);
+    for (let i = 0; i < pending.length; i += batchSize) {
+      const chunk = pending.slice(i, i + batchSize);
       const batch = db.batch();
       chunk.forEach((c) => {
         const ref = db.collection('clients').doc(c.id);
@@ -71,9 +86,13 @@ export const useClientsAutoCleanup = (clients: Client[], scopeKey: string, ready
         } else {
           const historyUpdate = getDirectoryDeliveryHistoryUpdate(c);
           batch.update(ref, {
+            scheduleRevision: newVisitId(),
             freq: 'on_demand',
             visitDay: 'Sin Asignar',
             visitDays: [],
+            specificDate: '',
+            listOrders: {},
+            listOrder: 0,
             isCompleted: false,
             completedAt: null,
             previousDeliveredAt: null,

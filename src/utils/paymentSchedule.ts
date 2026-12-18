@@ -126,7 +126,11 @@ export const upcomingReminderDays = (
   horizonDays: number,
 ): Date[] => {
   if (!isValidPaymentSchedule(schedule) || !schedule.remind) return [];
-  const firstDay = now.getHours() < reminderHour ? startOfDay(now) : new Date(startOfDay(now).getTime() + DAY_MS);
+  // Calendar arithmetic, not +24 h: on the day clocks move forward, midnight
+  // plus 24 h is 01:00 of the next day and tomorrow's own reminder was skipped.
+  const firstDay = now.getHours() < reminderHour
+    ? startOfDay(now)
+    : new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
   const lastDay = new Date(startOfDay(now).getFullYear(), now.getMonth(), now.getDate() + horizonDays);
   const inRange = (d: Date) => d >= firstDay && d <= lastDay;
   if (schedule.kind === 'date') {

@@ -171,7 +171,10 @@ export const useAuth = () => {
               && data?.groupMigrationState === 'join_preflight';
             const canAttemptLegacyRecovery = userDoc.exists
               && accountState === 'active'
-              && data?.familyGroupRecoveryVersion !== 1
+              // A join cut mid-way leaves only its write fence. The server can
+              // always discard it, also for accounts whose owner lookup already
+              // came back negative; without this they stayed blocked.
+              && (data?.familyGroupRecoveryVersion !== 1 || hasRecoverableJoinFence)
               && (!data?.pendingGroupId || hasRecoverableJoinFence)
               && groupRecoveryRetryCountRef.current < MAX_GROUP_RECOVERY_ATTEMPTS
               && legacyRecoveryAttemptedForUid !== firebaseUser.uid;

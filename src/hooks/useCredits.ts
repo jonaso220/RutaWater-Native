@@ -1,4 +1,6 @@
 import { useCallback, useMemo, useRef } from 'react';
+import { Alert } from 'react-native';
+import i18n from '../i18n';
 import { reportError } from '../lib/crashReporting';
 import { db } from '../config/firebase';
 import { Client, CreditMovement, Debt } from '../types';
@@ -46,6 +48,9 @@ interface UseCreditsProps {
 }
 
 const CREDIT_WRITE_GRACE_MS = 1500;
+// Tiempo para que la pantalla vuelva a mostrar lo que quedó en el servidor
+// después de un rechazo, antes de rehacer las cuentas.
+const CREDIT_LATE_RETRY_DELAY_MS = 800;
 
 export const debtLinesForCredit = (debts: Debt[]): CreditDebtLine[] => debts.map((debt) => ({
   id: debt.id,
@@ -122,6 +127,76 @@ export const useCredits = ({
   const liveRef = useRef({ getClientCredits, getClientDebts });
   liveRef.current = { getClientCredits, getClientDebts };
 
+  const scopeRef = useRef({ userId, groupId });
+  scopeRef.current = { userId, groupId };
+
+  const commitCreditPlan = useCallback(
+    (client: Client, plan: CreditPlan, scope: { userId: string; groupId?: string }): Promise<void> => {
+      const record = {
+        ...dataScopeFields(scope.userId, scope.groupId),
+        ...getRelatedClientReference(client),
+        clientName: client.name,
+        clientAddress: client.address || '',
+        createdAt: new Date(),
+      };
+      const batch = db.batch();
+      plan.debtChanges.forEach((change) => {
+        const ref = db.collection('debts').doc(change.id);
+        if (change.newAmount === null) batch.delete(ref);
+        else batch.update(ref, { amount: change.newAmount });
+      });
+      if (plan.newDebtAmount > 0) {
+        batch.set(db.collection('debts').doc(), { ...record, amount: plan.newDebtAmount });
+      }
+      if (plan.movement) {
+        batch.set(db.collection(CREDITS_COLLECTION).doc(), {
+          ...record,
+          ...creditMovementFields(plan.movement),
+        });
+      }
+      return batch.commit();
+    },
+    [],
+  );
+
+  /**
+   * El batch se rechaza entero si, mientras esperaba sin conexión, otro
+   * teléfono saldó una de las deudas que iba a reducir: el depósito y su
+   * movimiento desaparecían sin aviso. Se rehacen las cuentas una vez con lo
+   * que quedó en el servidor; si tampoco entra, se avisa en pantalla.
+   */
+  const retryRejectedCredit = useCallback(
+    async (client: Client, action: CreditAction, scope: { userId: string; groupId?: string }) => {
+      const warn = () => Alert.alert(
+        i18n.t('error'),
+        i18n.t('credit.lateSaveError', { name: client.name }),
+      );
+      await new Promise<void>((resolve) => { setTimeout(resolve, CREDIT_LATE_RETRY_DELAY_MS); });
+      const current = scopeRef.current;
+      if (current.userId !== scope.userId || current.groupId !== scope.groupId) {
+        warn();
+        return;
+      }
+      try {
+        const plan = planCreditAction(
+          action,
+          liveRef.current.getClientCredits(client.id),
+          liveRef.current.getClientDebts(client.id),
+        );
+        if (!plan) {
+          warn();
+          return;
+        }
+        if (creditPlanChangesNothing(plan)) return;
+        await commitCreditPlan(client, plan, scope);
+      } catch (e) {
+        reportError(e, 'Error retrying credit movement');
+        warn();
+      }
+    },
+    [commitCreditPlan],
+  );
+
   /**
    * Aplica el movimiento en un solo batch: deudas saldadas o reducidas, la
    * deuda nueva por lo que el saldo no cubrió y el movimiento del historial
@@ -140,32 +215,14 @@ export const useCredits = ({
         if (!plan) return null;
         if (creditPlanChangesNothing(plan)) return plan;
         try {
-          const record = {
-            ...dataScopeFields(userId, groupId),
-            ...getRelatedClientReference(client),
-            clientName: client.name,
-            clientAddress: client.address || '',
-            createdAt: new Date(),
-          };
-          const batch = db.batch();
-          plan.debtChanges.forEach((change) => {
-            const ref = db.collection('debts').doc(change.id);
-            if (change.newAmount === null) batch.delete(ref);
-            else batch.update(ref, { amount: change.newAmount });
-          });
-          if (plan.newDebtAmount > 0) {
-            batch.set(db.collection('debts').doc(), { ...record, amount: plan.newDebtAmount });
-          }
-          if (plan.movement) {
-            batch.set(db.collection(CREDITS_COLLECTION).doc(), {
-              ...record,
-              ...creditMovementFields(plan.movement),
-            });
-          }
+          const scope = { userId, groupId };
           await settleWriteWithinGrace(
-            batch.commit(),
+            commitCreditPlan(client, plan, scope),
             CREDIT_WRITE_GRACE_MS,
-            (error) => reportError(error, 'Error saving credit movement'),
+            (error) => {
+              reportError(error, 'Error saving credit movement');
+              retryRejectedCredit(client, action, scope).catch(() => {});
+            },
           );
           return plan;
         } catch (e) {
@@ -174,7 +231,7 @@ export const useCredits = ({
         }
       });
     },
-    [groupId, userId],
+    [commitCreditPlan, groupId, retryRejectedCredit, userId],
   );
 
   return {

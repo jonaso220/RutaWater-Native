@@ -7,6 +7,7 @@ import { reportError } from '../lib/crashReporting';
 import {
   PAYMENT_REMINDER_KIND,
   PaymentReminder,
+  PaymentReminderScope,
   syncPaymentReminders,
 } from '../services/notifications';
 import {
@@ -34,6 +35,10 @@ export const usePaymentReminders = (
   debts: Debt[],
   uid: string | undefined,
   onOpen: () => void,
+  // Reparto activo y repartos de la cuenta. undefined mientras no se conocen:
+  // con sesión iniciada no se toca nada hasta saber de qué reparto son los datos.
+  scope?: PaymentReminderScope & { label?: string },
+  ready = true,
 ) => {
   const { t } = useTranslation();
   const onOpenRef = useRef(onOpen);
@@ -60,6 +65,10 @@ export const usePaymentReminders = (
   // Clients change on every Listo; only resync when what the reminders show changed.
   const signature = useMemo(() => JSON.stringify(entries), [entries]);
 
+  const scopeRef = useRef(scope);
+  scopeRef.current = scope;
+  const scopeSignature = scope ? `${scope.id}\n${scope.label || ''}\n${[...scope.known].sort().join('\n')}` : '';
+
   const buildReminders = useRef<() => PaymentReminder[]>(() => []);
   buildReminders.current = () => {
     const now = new Date();
@@ -76,9 +85,11 @@ export const usePaymentReminders = (
       const sorted = [...people].sort((a, b) => b.total - a.total);
       const shown = sorted.slice(0, NAMES_IN_BODY).map((p) => `${p.name} · ${formatMoney(p.total)}`);
       const rest = sorted.length - shown.length;
-      const body = rest > 0
+      const names = rest > 0
         ? `${shown.join(', ')} ${t('paymentSchedule.notificationMore', { count: rest })}`
         : shown.join(', ');
+      // With several routes the reminder says which one it belongs to.
+      const body = scopeRef.current?.label ? `${scopeRef.current.label}: ${names}` : names;
       const at = new Date(day.getFullYear(), day.getMonth(), day.getDate(), REMINDER_HOUR, 0, 0);
       return { date, timestamp: at.getTime(), title: t('paymentSchedule.notificationTitle'), body };
     });
@@ -88,7 +99,11 @@ export const usePaymentReminders = (
     let cancelled = false;
     const sync = () => {
       if (cancelled) return;
-      syncPaymentReminders(buildReminders.current())
+      const current = scopeRef.current;
+      // Signed in but the route or its data is not known yet: an empty list
+      // here would cancel reminders that are still valid.
+      if (uid && (!current || !ready)) return;
+      syncPaymentReminders(buildReminders.current(), uid ? current : undefined)
         .catch((e) => reportError(e, 'syncPaymentReminders error'));
     };
     // Small delay: a burst of snapshot updates schedules once.
@@ -102,7 +117,7 @@ export const usePaymentReminders = (
       clearTimeout(timer);
       subscription.remove();
     };
-  }, [signature, t]);
+  }, [signature, t, uid, scopeSignature, ready]);
 
   // Tapping the reminder opens Deudas.
   useEffect(() => {

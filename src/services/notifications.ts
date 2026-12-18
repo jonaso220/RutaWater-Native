@@ -513,18 +513,56 @@ export interface PaymentReminder {
 
 export const PAYMENT_REMINDER_KIND = 'payment-reminder';
 
-/** Deja programados exactamente estos avisos de cobro y borra los demás. */
-export const syncPaymentReminders = async (reminders: PaymentReminder[]): Promise<void> => {
+/**
+ * Un teléfono con varios repartos agenda los avisos de cada uno por separado:
+ * el id lleva el reparto. Antes era `cobro-<fecha>` y sincronizar el reparto
+ * activo cancelaba los avisos de los demás.
+ */
+export interface PaymentReminderScope {
+  /** Reparto al que pertenecen estos avisos. */
+  id: string;
+  /** Repartos que siguen existiendo para esta cuenta; los demás se limpian. */
+  known: string[];
+}
+
+const PAYMENT_SCOPE_SEPARATOR = '|';
+
+export const paymentReminderId = (scopeId: string, date: string): string =>
+  `${PAYMENT_PREFIX}${scopeId}${PAYMENT_SCOPE_SEPARATOR}${date}`;
+
+/** null para un id del formato anterior, sin reparto. */
+export const paymentReminderScopeOf = (id: string): string | null => {
+  if (!id.startsWith(PAYMENT_PREFIX)) return null;
+  const rest = id.slice(PAYMENT_PREFIX.length);
+  const cut = rest.lastIndexOf(PAYMENT_SCOPE_SEPARATOR);
+  return cut > 0 ? rest.slice(0, cut) : null;
+};
+
+/**
+ * Deja programados exactamente estos avisos de cobro para el reparto `scope`
+ * y borra los demás de ese reparto. Sin `scope` (sesión cerrada) borra todos.
+ */
+export const syncPaymentReminders = async (
+  reminders: PaymentReminder[],
+  scope?: PaymentReminderScope,
+): Promise<void> => {
   const settings = await notifee.getNotificationSettings();
   const allowed = settings.authorizationStatus >= AuthorizationStatus.AUTHORIZED;
   const wanted = new Map(
-    (allowed ? reminders : []).map((reminder) => [`${PAYMENT_PREFIX}${reminder.date}`, reminder]),
+    (allowed && scope ? reminders : []).map(
+      (reminder) => [paymentReminderId(scope!.id, reminder.date), reminder],
+    ),
   );
   const existing = await notifee.getTriggerNotifications();
   const current = new Map<string, { body: string; timestamp?: number }>();
   for (const { notification, trigger } of existing) {
     const id = notification.id || '';
     if (!id.startsWith(PAYMENT_PREFIX)) continue;
+    const owner = paymentReminderScopeOf(id);
+    // Another route of this account keeps its own reminders. Legacy ids and
+    // routes the account no longer has are dropped.
+    const foreign = !!scope && owner !== null && owner !== scope.id && scope.known.includes(owner);
+    if (foreign) continue;
     if (!wanted.has(id)) {
       await notifee.cancelTriggerNotification(id);
       continue;

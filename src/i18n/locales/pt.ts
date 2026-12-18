@@ -888,6 +888,7 @@ export default {
     sheetSummary_one: '{{count}} cliente · {{amount}}',
     sheetSummary_other: '{{count}} clientes · {{amount}}',
     usedForDebt: 'Tem {{amount}} a favor: é descontado daí.',
+    lateSaveError: 'Não foi possível salvar o movimento de saldo a favor de {{name}}. Confira o saldo e anote de novo.',
   },
 
   // Payment dates (Deudas)

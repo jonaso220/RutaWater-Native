@@ -1106,7 +1106,7 @@ export const planAccountDeletion = async (
 // added 27/10/2026; it goes with the account like debts and transfers.
 // client_photos: the picture of each client's house, added 15/12/2026.
 // client_credits: movements of each client's credit balance, added 18/12/2026.
-const ACCOUNT_DATA_COLLECTIONS = [
+export const ACCOUNT_DATA_COLLECTIONS = [
   'clients', 'debts', 'transfers', 'deliveries', 'client_photos', 'client_credits',
 ] as const;
 

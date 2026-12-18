@@ -112,6 +112,7 @@ const compareDayOrder = (day: string) => (a: Client, b: Client) => {
 // How long an edit waits for the server before trusting Firestore's offline
 // queue. Online acknowledgements (and rejections) normally arrive well within.
 const CLIENT_WRITE_GRACE_MS = 1500;
+const MARK_DONE_GUARD_MS = 1500;
 // Para escrituras que la pantalla espera: sin conexión siguen en la cola local
 // y no deben dejar un modal en «guardando» hasta que vuelva la señal.
 const settleClientWrite = <T>(write: Promise<T>, context: string): Promise<T | undefined> =>
@@ -308,6 +309,11 @@ export const useClients = ({ userId, groupId, scopeReadVersion = 0 }: UseClients
     if (!command) return false;
     if (markingDoneRef.current.has(clientId)) return true;
     markingDoneRef.current.add(clientId);
+    // Offline the write only settles when the connection returns. Holding the
+    // guard that long swallowed a second Listo after an Undo without queueing
+    // it, so it covers the double tap and nothing more.
+    const release = () => { markingDoneRef.current.delete(clientId); };
+    const guard = setTimeout(release, MARK_DONE_GUARD_MS);
     try {
       // Do not hold the alarm mutex while a Firestore write waits offline:
       // the user's Undo command must remain available in that interval.
@@ -317,7 +323,8 @@ export const useClients = ({ userId, groupId, scopeReadVersion = 0 }: UseClients
       reportError(e, 'Error marking as done');
       return false;
     } finally {
-      markingDoneRef.current.delete(clientId);
+      clearTimeout(guard);
+      release();
     }
   }, [userId]);
 

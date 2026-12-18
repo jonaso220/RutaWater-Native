@@ -888,6 +888,7 @@ export default {
     sheetSummary_one: '{{count}} customer · {{amount}}',
     sheetSummary_other: '{{count}} customers · {{amount}}',
     usedForDebt: 'They have {{amount}} of credit: it is discounted from there.',
+    lateSaveError: 'The credit movement for {{name}} could not be saved. Check their balance and enter it again.',
   },
 
   // Payment dates (Deudas)

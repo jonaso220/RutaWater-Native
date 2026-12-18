@@ -38,6 +38,9 @@ const {
   requestNotificationPermission,
   runSerializedAlarmMutation,
   scheduleClientAlarm,
+  syncPaymentReminders,
+  paymentReminderId,
+  paymentReminderScopeOf,
 } = require('../notifications');
 const { reportError } = require('../../lib/crashReporting');
 
@@ -330,5 +333,63 @@ describe('Android exact-alarm permission', () => {
     expect(mockNotifee.cancelTriggerNotification).toHaveBeenCalledWith('alarm-unknown-legacy');
     expect(mockNotifee.cancelTriggerNotification).not.toHaveBeenCalledWith('alarm-current');
     expect(mockNotifee.cancelTriggerNotification).not.toHaveBeenCalledWith('alarm-known-legacy');
+  });
+});
+
+describe('payment reminders per route', () => {
+  const trigger = (id: string, body = 'Ana · $100', timestamp = 1000) => ({
+    notification: { id, body }, trigger: { type: 0, timestamp },
+  });
+  const reminder = { date: '2026-12-20', timestamp: 1000, title: 'Hoy toca cobrar', body: 'Ana · $100' };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockNotifee.cancelTriggerNotification.mockResolvedValue(undefined);
+    mockNotifee.createTriggerNotification.mockResolvedValue('id');
+    mockNotifee.getNotificationSettings.mockResolvedValue({ authorizationStatus: 1, android: { alarm: 1 } });
+  });
+
+  test('keeps the route in the id and reads it back', () => {
+    const id = paymentReminderId('profile-2', '2026-12-20');
+    expect(paymentReminderScopeOf(id)).toBe('profile-2');
+    expect(paymentReminderScopeOf('cobro-2026-12-20')).toBeNull();
+  });
+
+  test('syncing one route leaves the reminders of the other routes alone', async () => {
+    mockNotifee.getTriggerNotifications.mockResolvedValue([
+      trigger(paymentReminderId('__primary__', '2026-12-21')),
+      trigger(paymentReminderId('profile-2', '2026-12-19')),
+    ]);
+    await syncPaymentReminders([reminder], { id: 'profile-2', known: ['__primary__', 'profile-2'] });
+    expect(mockNotifee.cancelTriggerNotification).toHaveBeenCalledTimes(1);
+    expect(mockNotifee.cancelTriggerNotification)
+      .toHaveBeenCalledWith(paymentReminderId('profile-2', '2026-12-19'));
+    expect(mockNotifee.createTriggerNotification).toHaveBeenCalledTimes(1);
+    expect(mockNotifee.createTriggerNotification.mock.calls[0][0].id)
+      .toBe(paymentReminderId('profile-2', '2026-12-20'));
+  });
+
+  test('drops legacy ids and routes the account no longer has', async () => {
+    mockNotifee.getTriggerNotifications.mockResolvedValue([
+      trigger('cobro-2026-12-20'),
+      trigger(paymentReminderId('left-profile', '2026-12-20')),
+      trigger(paymentReminderId('__primary__', '2026-12-20')),
+    ]);
+    await syncPaymentReminders([reminder], { id: '__primary__', known: ['__primary__'] });
+    expect(mockNotifee.cancelTriggerNotification.mock.calls.map((call: string[]) => call[0]).sort())
+      .toEqual(['cobro-2026-12-20', paymentReminderId('left-profile', '2026-12-20')].sort());
+    // Same body and time: the one already scheduled is not recreated.
+    expect(mockNotifee.createTriggerNotification).not.toHaveBeenCalled();
+  });
+
+  test('signed out removes every payment reminder', async () => {
+    mockNotifee.getTriggerNotifications.mockResolvedValue([
+      trigger(paymentReminderId('__primary__', '2026-12-20')),
+      trigger(paymentReminderId('profile-2', '2026-12-20')),
+      trigger('alarm-client-1'),
+    ]);
+    await syncPaymentReminders([]);
+    expect(mockNotifee.cancelTriggerNotification).toHaveBeenCalledTimes(2);
+    expect(mockNotifee.createTriggerNotification).not.toHaveBeenCalled();
   });
 });

@@ -11,6 +11,7 @@ import {
   generateSecureGroupId,
   runResumableGroupCreation,
 } from '../groupCreationService';
+import { ACCOUNT_DATA_COLLECTIONS } from '../accountCleanupService';
 
 interface BusinessDocument {
   id: string;
@@ -28,6 +29,7 @@ class StatefulCreationOperations implements GroupCreationOperations {
     clients: [],
     debts: [],
     transfers: [],
+    deliveries: [],
     client_photos: [],
     client_credits: [],
   };
@@ -46,6 +48,7 @@ class StatefulCreationOperations implements GroupCreationOperations {
     clients: 0,
     debts: 0,
     transfers: 0,
+    deliveries: 0,
     client_photos: 0,
     client_credits: 0,
   };
@@ -53,6 +56,7 @@ class StatefulCreationOperations implements GroupCreationOperations {
     clients: false,
     debts: false,
     transfers: false,
+    deliveries: false,
     client_photos: false,
     client_credits: false,
   };
@@ -317,5 +321,19 @@ describe('resumable group creation orchestration', () => {
     expect(codes.size).toBe(20);
     ids.forEach((id) => expect(id).toMatch(/^group_[a-f0-9]{32}$/));
     codes.forEach((code) => expect(code).toMatch(/^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{6}$/));
+  });
+});
+
+describe('collections that move with the account', () => {
+  test('creating a group migrates every collection account deletion knows about', () => {
+    expect([...GROUP_CREATION_COLLECTIONS].sort()).toEqual([...ACCOUNT_DATA_COLLECTIONS].sort());
+  });
+
+  test('earlier visits move to the group with the rest of the data', async () => {
+    const operations = new StatefulCreationOperations();
+    operations.collections.clients.push(...documents('client', 2));
+    operations.collections.deliveries.push(...documents('delivery', 3));
+    await runResumableGroupCreation(identity, operations);
+    expect(operations.collections.deliveries.every((doc) => doc.groupId === operations.groupId)).toBe(true);
   });
 });

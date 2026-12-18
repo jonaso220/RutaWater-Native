@@ -9,8 +9,12 @@ import {
 } from 'firebase-admin/firestore';
 import { sharedDataScopeKey } from '../../../src/utils/dataScope';
 
+// Every collection the business data of an account lives in. deliveries (one
+// record per visit) was missing: after creating a group the earlier visits
+// kept the personal scope, out of the backup and of what other members may
+// undo or redo. A test keeps this list equal to the one account deletion uses.
 export const GROUP_CREATION_COLLECTIONS = [
-  'clients', 'debts', 'transfers', 'client_photos', 'client_credits',
+  'clients', 'debts', 'transfers', 'deliveries', 'client_photos', 'client_credits',
 ] as const;
 export const GROUP_CREATION_BATCH_SIZE = 450;
 // Firebase's no-cost daily write allowance is 20k. Keep at least half for the

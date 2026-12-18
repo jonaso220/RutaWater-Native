@@ -123,8 +123,8 @@ android {
         applicationId "com.rutawater.native"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 52
-        versionName "1.35"
+        versionCode 53
+        versionName "1.36"
     }
     packagingOptions {
         jniLibs {

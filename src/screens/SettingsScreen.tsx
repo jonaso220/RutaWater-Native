@@ -30,6 +30,7 @@ import { useDataRestore } from '../hooks/useDataRestore';
 import ProductCatalogModal from '../components/ProductCatalogModal';
 import ProfilesModal from '../components/ProfilesModal';
 import WhatsAppTemplatesModal from '../components/WhatsAppTemplatesModal';
+import { BroadcastModal, MoveDayModal } from '../components/DayToolsModals';
 import { useProfileStore } from '../stores/profileStore';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import { useNavigation } from '@react-navigation/native';
@@ -76,6 +77,8 @@ const SettingsScreen = () => {
   const [profilesModalVisible, setProfilesModalVisible] = useState(false);
   const [whatsappModalVisible, setWhatsappModalVisible] = useState(false);
   const [groupModalVisible, setGroupModalVisible] = useState(false);
+  const [moveDayModalVisible, setMoveDayModalVisible] = useState(false);
+  const [broadcastModalVisible, setBroadcastModalVisible] = useState(false);
   const activeProfile = useProfileStore((s) => s.activeProfile);
   const canManageActiveProfile = activeProfile && !activeProfile.isPrimary
     ? !!activeProfile.isOwner
@@ -449,6 +452,30 @@ const SettingsScreen = () => {
             </View>
             <Ionicons name="chevron-forward" size={18} color={colors.textHint} />
           </TouchableOpacity>
+
+          <View style={styles.mgmtDivider} />
+
+          {/* Comunicado general */}
+          <TouchableOpacity style={styles.mgmtRow} onPress={() => setBroadcastModalVisible(true)} activeOpacity={0.6}>
+            <Ionicons name="megaphone-outline" size={22} color={colors.successDark} style={styles.mgmtIcon} />
+            <View style={styles.mgmtRowText}>
+              <Text style={styles.mgmtRowTitle}>{t('dayTools.broadcastTitle')}</Text>
+              <Text style={styles.mgmtRowSubtitle} numberOfLines={2}>{t('dayTools.broadcastSubtitle')}</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color={colors.textHint} />
+          </TouchableOpacity>
+
+          <View style={styles.mgmtDivider} />
+
+          {/* Pasar un día a otra fecha */}
+          <TouchableOpacity style={styles.mgmtRow} onPress={() => setMoveDayModalVisible(true)} activeOpacity={0.6}>
+            <Ionicons name="calendar-outline" size={22} color={colors.primary} style={styles.mgmtIcon} />
+            <View style={styles.mgmtRowText}>
+              <Text style={styles.mgmtRowTitle}>{t('dayTools.moveTitle')}</Text>
+              <Text style={styles.mgmtRowSubtitle} numberOfLines={2}>{t('dayTools.moveSubtitle')}</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color={colors.textHint} />
+          </TouchableOpacity>
         </View>
       </View>
 
@@ -737,6 +764,31 @@ const SettingsScreen = () => {
       onClose={() => setWhatsappModalVisible(false)}
       uid={uid}
       groupId={groupData?.groupId}
+    />
+    <BroadcastModal
+      visible={broadcastModalVisible}
+      onClose={() => setBroadcastModalVisible(false)}
+    />
+    <MoveDayModal
+      visible={moveDayModalVisible}
+      onClose={() => setMoveDayModalVisible(false)}
+      onClientLimitReached={() => {
+        Alert.alert(
+          t('home.limitReached'),
+          t('home.limitMessage', { limit: FREE_CLIENT_LIMIT }),
+          [
+            { text: t('cancel'), style: 'cancel' },
+            {
+              text: t('home.seePremium'),
+              onPress: () => {
+                // iOS no presenta el Paywall sobre un modal abierto.
+                setMoveDayModalVisible(false);
+                setTimeout(() => navigation.navigate('Paywall'), 350);
+              },
+            },
+          ],
+        );
+      }}
     />
     </>
   );

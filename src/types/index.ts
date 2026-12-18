@@ -178,6 +178,32 @@ export interface Debt {
   backupSourceId?: string;
 }
 
+// Movimiento del saldo a favor de un cliente, colección 'client_credits'
+// (18/12/2026). El saldo es la suma de `amount` de sus movimientos; ver
+// utils/creditMath.
+export interface CreditMovement {
+  id: string;
+  // Exact client document id, like debts.
+  clientId: string;
+  customerId?: string;
+  clientName: string;
+  clientAddress?: string;
+  // Signed change of the balance: positive adds, negative subtracts.
+  amount: number;
+  kind: 'deposit' | 'use' | 'adjust';
+  // What was typed: money received, amount to discount or corrected balance.
+  entered?: number;
+  // Part that paid debt the client already had.
+  debtPaid?: number;
+  // Part the balance did not cover and became a new debt.
+  debtAdded?: number;
+  createdAt: FirebaseFirestoreTypes.Timestamp | null;
+  userId: string;
+  groupId?: string;
+  scopeKey?: string;
+  backupSourceId?: string;
+}
+
 // Transfer document in Firestore 'transfers' collection
 export interface Transfer {
   id: string;

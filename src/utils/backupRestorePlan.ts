@@ -1,8 +1,10 @@
 import type { ValidatedBackup } from './backupRestore';
 import { dataScopeFields } from './dataScope';
 import { DELIVERIES_COLLECTION, deliveryDocId } from './deliveryRecords';
+import { CREDITS_COLLECTION } from './creditMath';
 
-export type RestoreCollection = 'clients' | 'debts' | 'transfers' | typeof DELIVERIES_COLLECTION;
+export type RestoreCollection = 'clients' | 'debts' | 'transfers' | typeof DELIVERIES_COLLECTION
+  | typeof CREDITS_COLLECTION;
 
 export interface CurrentRestoreRecord {
   id: string;
@@ -30,6 +32,7 @@ interface RestorePlanInput {
   currentDebts: CurrentRestoreRecord[];
   currentTransfers: CurrentRestoreRecord[];
   currentDeliveries?: CurrentRestoreRecord[];
+  currentCredits?: CurrentRestoreRecord[];
   now?: Date;
 }
 
@@ -90,12 +93,14 @@ export const buildBackupRestorePlan = ({
   currentDebts,
   currentTransfers,
   currentDeliveries = [],
+  currentCredits = [],
   now = new Date(),
 }: RestorePlanInput): RestoreWriteOperation[] => {
   const scopeKey = scope.groupId || scope.userId;
   const indexedClients = indexCurrentRecords(currentClients);
   const indexedDebts = indexCurrentRecords(currentDebts);
   const indexedTransfers = indexCurrentRecords(currentTransfers);
+  const indexedCredits = indexCurrentRecords(currentCredits);
   const clientIdMap = new Map<string, string>();
   const clientExistingMap = new Map<string, CurrentRestoreRecord | undefined>();
 
@@ -220,6 +225,28 @@ export const buildBackupRestorePlan = ({
       id: existing?.id || deterministicRestoreDocumentId('transfers', scopeKey, id),
       data: {
         ...transferData,
+        clientId: restoredClientId,
+        customerId: restoredCustomerId,
+        ...scopeForNewRecord(existing, scope),
+        backupSourceId: id,
+      },
+    });
+  });
+
+  // Movimientos de saldo a favor: mismo criterio que las deudas. Un
+  // movimiento ya restaurado cae en el mismo id, así el saldo no se duplica.
+  (backup.credits || []).forEach((credit) => {
+    const existing = findCurrentRecord(indexedCredits, credit.id);
+    const { id, clientId, customerId, ...creditData } = credit;
+    const restoredClientId = resolveClientId(clientId, existing);
+    const restoredCustomerId = resolveCustomerId(
+      customerId || backupCustomerIdByClientId.get(clientId),
+    ) || restoredClientId;
+    operations.push({
+      collection: CREDITS_COLLECTION,
+      id: existing?.id || deterministicRestoreDocumentId(CREDITS_COLLECTION, scopeKey, id),
+      data: {
+        ...creditData,
         clientId: restoredClientId,
         customerId: restoredCustomerId,
         ...scopeForNewRecord(existing, scope),

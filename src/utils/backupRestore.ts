@@ -59,6 +59,21 @@ export interface BackupDebtRecord {
   createdAt: Date | null;
 }
 
+// Movimiento de saldo a favor (esquema 9). El saldo es la suma de `amount`.
+export interface BackupCreditRecord {
+  id: string;
+  clientId: string;
+  customerId?: string;
+  clientName: string;
+  clientAddress: string;
+  amount: number;
+  kind: 'deposit' | 'use' | 'adjust';
+  entered?: number;
+  debtPaid?: number;
+  debtAdded?: number;
+  createdAt: Date | null;
+}
+
 export interface BackupTransferRecord {
   id: string;
   clientId: string;
@@ -95,6 +110,8 @@ export interface ValidatedBackup {
   debts: BackupDebtRecord[];
   transfers: BackupTransferRecord[];
   deliveries: BackupDeliveryRecord[];
+  // Ausente en respaldos anteriores al esquema 9.
+  credits: BackupCreditRecord[];
 }
 
 const VALID_DAYS = new Set(['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo']);
@@ -293,6 +310,31 @@ const sanitizeDebt = (value: unknown, index: number): BackupDebtRecord => {
   };
 };
 
+const CREDIT_KINDS = new Set(['deposit', 'use', 'adjust']);
+
+const sanitizeCredit = (value: unknown, index: number): BackupCreditRecord => {
+  if (!isObject(value) || !validId(value.id) || !validId(value.clientId)) {
+    throw new Error(`INVALID_CREDIT_${index}`);
+  }
+  // Con signo: un descuento resta. Cero no es un movimiento.
+  const amount = finiteNumber(value.amount, 0);
+  if (amount === 0 || !CREDIT_KINDS.has(value.kind)) throw new Error(`INVALID_CREDIT_${index}`);
+  const positive = (field: unknown): number => Math.max(0, finiteNumber(field, 0));
+  return {
+    id: value.id,
+    clientId: value.clientId,
+    ...(validId(value.customerId) ? { customerId: value.customerId } : {}),
+    clientName: sanitizeString(value.clientName, 100),
+    clientAddress: sanitizeString(value.clientAddress, 200),
+    amount,
+    kind: value.kind,
+    ...(positive(value.entered) > 0 || value.kind === 'adjust' ? { entered: positive(value.entered) } : {}),
+    ...(positive(value.debtPaid) > 0 ? { debtPaid: positive(value.debtPaid) } : {}),
+    ...(positive(value.debtAdded) > 0 ? { debtAdded: positive(value.debtAdded) } : {}),
+    createdAt: parseDate(value.createdAt),
+  };
+};
+
 const sanitizeTransfer = (value: unknown, index: number): BackupTransferRecord => {
   if (!isObject(value) || !validId(value.id) || !validId(value.clientId)) {
     throw new Error(`INVALID_TRANSFER_${index}`);
@@ -347,12 +389,14 @@ export const validateBackup = (value: unknown): ValidatedBackup => {
   const rawTransfers = value.transfers === undefined ? [] : value.transfers;
   // Since schema 7 (27/10/2026); older backups have no delivery history.
   const rawDeliveries = value.deliveries === undefined ? [] : value.deliveries;
+  // Since schema 9 (18/12/2026); older backups have no credit balances.
+  const rawCredits = value.credits === undefined ? [] : value.credits;
   if (!Array.isArray(rawClients) || !Array.isArray(rawDebts) || !Array.isArray(rawTransfers)
-    || !Array.isArray(rawDeliveries)) {
+    || !Array.isArray(rawDeliveries) || !Array.isArray(rawCredits)) {
     throw new Error('INVALID_BACKUP');
   }
   if (rawClients.length > MAX_CLIENTS || rawDebts.length > MAX_RELATED_RECORDS || rawTransfers.length > MAX_RELATED_RECORDS
-    || rawDeliveries.length > MAX_DELIVERIES) {
+    || rawDeliveries.length > MAX_DELIVERIES || rawCredits.length > MAX_RELATED_RECORDS) {
     throw new Error('BACKUP_TOO_LARGE');
   }
   if (rawClients.length === 0 && rawDebts.length === 0 && rawTransfers.length === 0) {
@@ -363,9 +407,11 @@ export const validateBackup = (value: unknown): ValidatedBackup => {
   const debts = rawDebts.map(sanitizeDebt);
   const transfers = rawTransfers.map(sanitizeTransfer);
   const deliveries = rawDeliveries.map(sanitizeDelivery);
+  const credits = rawCredits.map(sanitizeCredit);
   assertUniqueIds(clients, 'CLIENT');
   assertUniqueIds(debts, 'DEBT');
   assertUniqueIds(transfers, 'TRANSFER');
+  assertUniqueIds(credits, 'CREDIT');
 
   return {
     schemaVersion: Math.max(1, Math.floor(finiteNumber(value.schemaVersion, 1))),
@@ -376,5 +422,6 @@ export const validateBackup = (value: unknown): ValidatedBackup => {
     debts,
     transfers,
     deliveries,
+    credits,
   };
 };

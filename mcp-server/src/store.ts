@@ -1,5 +1,6 @@
 import type { Firestore, Query } from 'firebase-admin/firestore';
-import type { Client, Debt, Transfer } from '../../src/types';
+import type { Client, CreditMovement, Debt, Transfer } from '../../src/types';
+import { CREDITS_COLLECTION } from '../../src/utils/creditMath';
 import { withDefaults } from '../../src/utils/clientDefaults';
 import { belongsToProfileScope } from '../../src/utils/profileScope';
 import { checkFullLoad, recordFullLoad } from './readBudget';
@@ -86,6 +87,7 @@ export class Store {
   private clients = new Map<string, LiveCollection<Client>>();
   private debts = new Map<string, LiveCollection<Debt>>();
   private transfers = new Map<string, LiveCollection<Transfer>>();
+  private credits = new Map<string, LiveCollection<CreditMovement>>();
 
   constructor(readonly db: Firestore, readonly uid: string) {}
 
@@ -134,6 +136,17 @@ export class Store {
     return live.get();
   }
 
+  /** Movimientos de saldo a favor (el saldo de un cliente es la suma de los suyos). */
+  async getCredits(route: Route): Promise<CreditMovement[]> {
+    let live = this.credits.get(route.id);
+    if (!live) {
+      live = new LiveCollection<CreditMovement>(loadLabel(CREDITS_COLLECTION, route), scopeQueries(this.db, CREDITS_COLLECTION, this.uid, route), (id, data) =>
+        belongsToProfileScope(data, this.uid, route.groupId) ? { ...data, id } as CreditMovement : null);
+      this.credits.set(route.id, live);
+    }
+    return live.get();
+  }
+
   async getSettings(): Promise<Settings> {
     const account = await this.getAccount();
     const data = (await this.db.collection('settings').doc(account.settingsDocId).get()).data() || {};
@@ -147,9 +160,11 @@ export class Store {
   }
 
   close(): void {
-    [...this.clients.values(), ...this.debts.values(), ...this.transfers.values()].forEach((live) => live.close());
+    [...this.clients.values(), ...this.debts.values(), ...this.transfers.values(), ...this.credits.values()]
+      .forEach((live) => live.close());
     this.clients.clear();
     this.debts.clear();
     this.transfers.clear();
+    this.credits.clear();
   }
 }

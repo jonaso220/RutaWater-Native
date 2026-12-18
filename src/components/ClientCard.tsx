@@ -6,7 +6,7 @@ import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityI
 import { Client, ClientAddressType } from '../types';
 import { useAllProducts } from '../stores/productCatalogStore';
 import { normalizePhone } from '../utils/helpers';
-import { formatShortDate } from '../utils/format';
+import { formatMoney, formatShortDate } from '../utils/format';
 import { useTheme } from '../theme/ThemeContext';
 import { ThemeColors } from '../theme/colors';
 import PromptModal from './PromptModal';
@@ -67,6 +67,8 @@ interface ClientCardProps {
   index: number;
   isAdmin: boolean;
   hasDebt?: boolean;
+  // Saldo a favor del cliente; 0 o nada si no tiene.
+  creditTotal?: number;
   hasPendingTransfer?: boolean;
   hasRelationships?: boolean;
   enCaminoMessage?: string;
@@ -98,6 +100,7 @@ const ClientCard: React.FC<ClientCardProps> = ({
   index,
   isAdmin,
   hasDebt,
+  creditTotal = 0,
   hasPendingTransfer,
   hasRelationships,
   onMarkDone,
@@ -629,6 +632,19 @@ const ClientCard: React.FC<ClientCardProps> = ({
               </Text>
             </TouchableOpacity>
           )}
+          {creditTotal > 0 && onDebt && (
+            <TouchableOpacity
+              onPress={onDebt}
+              style={[styles.statusBadge, styles.creditBadge]}
+              accessibilityRole="button"
+              accessibilityLabel={t('credit.badge', { amount: formatMoney(creditTotal) })}
+            >
+              <Ionicons name="wallet-outline" size={s(13)} color={colors.successText} />
+              <Text style={[styles.statusBadgeText, styles.creditBadgeText]}>
+                {t('credit.badge', { amount: formatMoney(creditTotal) })}
+              </Text>
+            </TouchableOpacity>
+          )}
           {hasPendingTransfer && onTransfer && (
             <TouchableOpacity onPress={onTransfer} style={[styles.statusBadge, styles.transferBadge]}>
               <MaterialCommunityIcons name="bank-transfer" size={s(14)} color={colors.successText} />
@@ -1028,6 +1044,13 @@ const getStyles = (colors: ThemeColors, scale: number = 1) => {
     },
     addDebtBadgeText: {
       color: colors.primary,
+    },
+    creditBadge: {
+      backgroundColor: colors.successLighter,
+      borderColor: colors.successBorder,
+    },
+    creditBadgeText: {
+      color: colors.successText,
     },
     transferBadge: {
       backgroundColor: colors.successLighter,

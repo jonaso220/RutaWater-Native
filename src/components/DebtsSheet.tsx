@@ -13,7 +13,8 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import ModalOverlay from './ModalOverlay';
-import { Client, Debt, PaymentSchedule } from '../types';
+import { Client, CreditMovement, Debt, PaymentSchedule } from '../types';
+import { creditBalance } from '../utils/creditMath';
 import PaymentScheduleModal from './PaymentScheduleModal';
 import { normalizePhone, fuzzyMatch, matchScore, getModalWidth, parseMoneyInput, parseDate } from '../utils/helpers';
 import {
@@ -57,7 +58,19 @@ interface DebtsSheetProps {
   reminderTemplate?: string;
   debtTemplate?: string;
   onSaveSchedule?: (clientId: string, schedule: PaymentSchedule | null) => Promise<void>;
+  // Saldo a favor: se listan los clientes que tienen algo.
+  credits?: CreditMovement[];
+  onOpenClient?: (client: Client) => void;
 }
+
+interface ClientCreditGroup {
+  stableClientId: string;
+  client: Client | undefined;
+  clientName: string;
+  total: number;
+}
+
+const NO_CREDITS: CreditMovement[] = [];
 
 type SortMode = 'date' | 'amount' | 'payment';
 type FilterMode = 'all' | 'monthly' | 'date';
@@ -91,12 +104,16 @@ const DebtsSheet: React.FC<DebtsSheetProps> = ({
   reminderTemplate,
   debtTemplate,
   onSaveSchedule,
+  credits: liveCredits = NO_CREDITS,
+  onOpenClient,
 }) => {
   const { colors, isDark } = useTheme();
   const { t } = useTranslation();
   // Everything below is derived from these; don't recompute it while closed.
   const debts = useValueWhileVisible(liveDebts, visible);
   const clients = useValueWhileVisible(liveClients, visible);
+  const credits = useValueWhileVisible(liveCredits, visible);
+  const [showCredits, setShowCredits] = useState(false);
   const { width: windowWidth } = useWindowDimensions();
   const { fontScale } = useLayout();
   const isTablet = windowWidth >= 600;
@@ -215,6 +232,35 @@ const DebtsSheet: React.FC<DebtsSheetProps> = ({
 
   // Deferred: keystrokes update the input first; the fuzzy filtering over
   // every group/client runs as a lower-priority render right after.
+  // Clientes con saldo a favor, de mayor a menor.
+  const creditGroups: ClientCreditGroup[] = useMemo(() => {
+    if (credits.length === 0) return [];
+    const byStableId = new Map<string, CreditMovement[]>();
+    credits.forEach((movement) => {
+      const stableId = getRelatedRecordStableClientId(movement, identityIndex);
+      const list = byStableId.get(stableId);
+      if (list) list.push(movement);
+      else byStableId.set(stableId, [movement]);
+    });
+    const groups: ClientCreditGroup[] = [];
+    byStableId.forEach((movements, stableClientId) => {
+      const total = creditBalance(movements);
+      if (total <= 0) return;
+      const client = resolveClientForRelatedRecord(movements[0], identityIndex);
+      groups.push({
+        stableClientId,
+        client,
+        clientName: client?.name || movements[0].clientName || '',
+        total,
+      });
+    });
+    return groups.sort((a, b) => b.total - a.total);
+  }, [credits, identityIndex]);
+  const creditGrandTotal = creditGroups.reduce((sum, group) => sum + group.total, 0);
+  const selectedClientCredit = selectedClient
+    ? creditGroups.find((group) => group.stableClientId === getStableClientId(selectedClient))?.total || 0
+    : 0;
+
   const deferredSearchTerm = useDeferredValue(searchTerm);
   const deferredAddSearch = useDeferredValue(addSearch);
 
@@ -636,6 +682,38 @@ const DebtsSheet: React.FC<DebtsSheetProps> = ({
     </View>
   );
 
+  const creditsSection = creditGroups.length > 0 ? (
+    <View style={styles.creditSection}>
+      <TouchableOpacity
+        onPress={() => setShowCredits((value) => !value)}
+        style={styles.creditHeader}
+        accessibilityRole="button"
+        accessibilityState={{ expanded: showCredits }}
+      >
+        <Ionicons name="wallet-outline" size={18} color={colors.successText} />
+        <View style={styles.creditHeaderInfo}>
+          <Text style={styles.creditHeaderTitle}>{t('credit.sheetTitle')}</Text>
+          <Text style={styles.creditHeaderSummary}>
+            {t('credit.sheetSummary', { count: creditGroups.length, amount: formatMoney(creditGrandTotal) })}
+          </Text>
+        </View>
+        <Ionicons name={showCredits ? 'chevron-up' : 'chevron-down'} size={18} color={colors.successText} />
+      </TouchableOpacity>
+      {showCredits && creditGroups.map((group) => (
+        <TouchableOpacity
+          key={group.stableClientId}
+          style={styles.creditRow}
+          onPress={group.client && onOpenClient ? () => onOpenClient(group.client as Client) : undefined}
+          disabled={!group.client || !onOpenClient}
+          accessibilityRole="button"
+        >
+          <Text style={styles.creditRowName} numberOfLines={1}>{group.clientName}</Text>
+          <Text style={styles.creditRowAmount}>{formatMoney(group.total)}</Text>
+        </TouchableOpacity>
+      ))}
+    </View>
+  ) : null;
+
   const requestClose = () => {
     if (savingRef.current) return;
     setSearchTerm('');
@@ -784,14 +862,15 @@ const DebtsSheet: React.FC<DebtsSheetProps> = ({
             keyboardShouldPersistTaps="handled"
             keyExtractor={(item) => item.stableClientId}
             contentContainerStyle={styles.list}
-            ListEmptyComponent={
+            ListHeaderComponent={creditsSection}
+            ListEmptyComponent={creditGroups.length > 0 ? null : (
               <View style={styles.empty}>
                 <Ionicons name="cash-outline" size={40} color={colors.textHint} style={{ marginBottom: 8 }} />
                 <Text style={styles.emptyText}>
                   {t('debtsSheet.noDebts')}
                 </Text>
               </View>
-            }
+            )}
           />
         </View>
       </KeyboardAvoidingView>
@@ -857,6 +936,11 @@ const DebtsSheet: React.FC<DebtsSheetProps> = ({
                     <Text style={styles.confirmAddBtnText}>{t('add')}</Text>
                   </TouchableOpacity>
                 </View>
+                {selectedClientCredit > 0 ? (
+                  <Text style={styles.creditHint}>
+                    {t('credit.usedForDebt', { amount: formatMoney(selectedClientCredit) })}
+                  </Text>
+                ) : null}
               </View>
             ) : (
               /* Client search list */
@@ -922,6 +1006,60 @@ const DebtsSheet: React.FC<DebtsSheetProps> = ({
 const getStyles = (colors: ThemeColors, isTablet: boolean, modalWidth?: number, scale: number = 1) => {
   const s = (v: number) => Math.round(v * scale);
   return StyleSheet.create({
+  creditHint: {
+    fontSize: s(14),
+    fontWeight: '600',
+    color: colors.successText,
+    marginTop: s(8),
+  },
+  creditSection: {
+    backgroundColor: colors.successLighter,
+    borderRadius: s(12),
+    borderWidth: 1,
+    borderColor: colors.successBorder,
+    marginBottom: s(10),
+    overflow: 'hidden',
+  },
+  creditHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: s(10),
+    padding: s(12),
+  },
+  creditHeaderInfo: {
+    flex: 1,
+  },
+  creditHeaderTitle: {
+    fontSize: s(15),
+    fontWeight: '700',
+    color: colors.successText,
+  },
+  creditHeaderSummary: {
+    fontSize: s(13),
+    color: colors.successText,
+    marginTop: s(1),
+  },
+  creditRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: s(10),
+    minHeight: s(44),
+    paddingHorizontal: s(12),
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.successBorder,
+  },
+  creditRowName: {
+    flex: 1,
+    fontSize: s(15),
+    fontWeight: '600',
+    color: colors.textPrimary,
+  },
+  creditRowAmount: {
+    fontSize: s(15),
+    fontWeight: '800',
+    color: colors.successText,
+  },
   overlay: {
     flex: 1,
     backgroundColor: colors.overlay,

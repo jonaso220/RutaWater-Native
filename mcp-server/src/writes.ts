@@ -9,6 +9,10 @@ import {
 } from '../../src/utils/clientIdentity';
 import { dataScopeFields } from '../../src/utils/dataScope';
 import {
+  creditBalance, creditMovementFields, CreditDebtLine, CreditMovementDraft, CreditPlan, creditPlanChangesNothing,
+  CREDITS_COLLECTION, isValidCreditAmount, planCreditAdjust, planCreditDeposit, planCreditUse, rawCreditBalance,
+} from '../../src/utils/creditMath';
+import {
   DELIVERIES_COLLECTION, DeliveryChange, deliveryChangeFor, deliveryDocument, mergeDeliveryChanges,
 } from '../../src/utils/deliveryRecords';
 import {
@@ -297,7 +301,8 @@ export const changeAddress = async (
  * Cambia el nombre de la ficha, como Editar cliente → Nombre (Jonathan,
  * 30/10/2026). Solo esa ficha: las otras de la misma persona quedan como están.
  * Como syncClientNameToRelatedRecords en la app, el nombre pasa también a las
- * deudas y transferencias de esa ficha (clientName queda congelado al crearlas).
+ * deudas, transferencias y movimientos de saldo a favor de esa ficha
+ * (clientName queda congelado al crearlos).
  */
 export const changeName = (
   db: Firestore, account: Account, clientId: string, name: string,
@@ -306,7 +311,7 @@ export const changeName = (
   if (!next) throw new WriteError('El nombre no puede quedar vacío.');
   const { ref, client, route } = await loadForWrite(db, transaction, account, clientId);
   if (client.isNote) throw new WriteError('Eso es una nota del día, no un cliente: usá editar_nota_del_dia.');
-  const related = (await Promise.all((['debts', 'transfers'] as const)
+  const related = (await Promise.all((['debts', 'transfers', CREDITS_COLLECTION] as const)
     .map((collection) => fullScopeRead(db, transaction, account, route, collection))))
     .flat().flatMap((snap) => snap.docs)
     .filter((doc) => belongsToProfileScope(doc.data(), account.uid, route.groupId) && doc.data().clientId === client.id)
@@ -951,7 +956,7 @@ export const rescheduleClient = (
  * vuelve al Directorio con su última entrega. Diferencia con la app: un pedido
  * de una vez de alguien que ya tiene otra ficha (agenda o directorio) se borra
  * en vez de volver al Directorio como copia, igual que Borrar completados.
- * `related` da las deudas y transferencias en caché, solo para ese caso.
+ * `related` da las deudas, transferencias y movimientos de saldo en caché, solo para ese caso.
  */
 export const removeFromList = (
   db: Firestore, account: Account, clients: Client[], clientId: string, date: string,
@@ -995,7 +1000,7 @@ export const removeFromList = (
     if (linked) throw new WriteError('Esa ficha tiene Parentesco; quitala desde la app.');
     const records = await related();
     if (records.some((record) => record.clientId === current.id && !record.customerId)) {
-      throw new WriteError('Esa ficha tiene deudas o transferencias propias; quitala desde la app.');
+      throw new WriteError('Esa ficha tiene deudas, transferencias o saldo a favor propios; quitala desde la app.');
     }
     transaction.delete(loaded.ref);
     return {
@@ -1024,14 +1029,14 @@ export const removeFromList = (
 });
 
 /**
- * Deudas o transferencias del cliente dentro de la transacción: mismas
+ * Deudas, transferencias o movimientos de saldo del cliente dentro de la transacción: mismas
  * consultas de alcance que la app y misma identidad estable (customerId, o el
  * id exacto de la ficha en registros viejos). `clients` son las fichas del
  * reparto, para resolver esa identidad.
  */
 const relatedRecords = async (
   db: Firestore, transaction: Transaction, account: Account, route: Route,
-  collection: 'debts' | 'transfers', client: Client, clients: Client[],
+  collection: 'debts' | 'transfers' | typeof CREDITS_COLLECTION, client: Client, clients: Client[],
 ): Promise<QueryDocumentSnapshot[]> => {
   const identity = buildClientIdentityIndex(clients);
   const stableId = getStableClientId(client);
@@ -1055,12 +1060,14 @@ const describeDebts = (lines: DebtLine[]) => ({
  * Registra un pago de deuda igual que Deudas en la app: «Registrar pago»
  * (borra la deuda) y, si el pago no la cubre entera, «Editar deuda» con el
  * saldo que queda. Salda primero las deudas más viejas. Lo pagado por encima
- * de la deuda vuelve como `sobrante` (saldo a favor): RutaWater no lo guarda,
- * se anota en la nota. `expectedTotal` es la deuda que se leyó antes: si
- * cambió (otro pago, un reintento), no se toca nada.
+ * de la deuda vuelve como `sobrante`: por defecto no se guarda (propina); con
+ * `keepSurplus` queda como saldo a favor (un movimiento `deposit` en la misma
+ * transacción). `expectedTotal` es la deuda que se leyó antes: si cambió (otro
+ * pago, un reintento), no se toca nada.
  */
 export const registerPayment = (
   db: Firestore, account: Account, clientId: string, amount: number, expectedTotal: number, clients: Client[],
+  keepSurplus = false,
 ): Promise<ChangeResult> => db.runTransaction(async (transaction) => {
   if (!Number.isFinite(amount) || amount <= 0 || amount > 10_000_000) throw new WriteError(`Monto inválido: ${amount}.`);
   if (!Number.isFinite(expectedTotal) || expectedTotal < 0) throw new WriteError(`deuda_esperada inválida: ${expectedTotal}.`);
@@ -1071,10 +1078,14 @@ export const registerPayment = (
     .filter((line) => line.amount > 0)
     .sort((a, b) => (a.date?.getTime() ?? 0) - (b.date?.getTime() ?? 0) || a.id.localeCompare(b.id));
   const before = describeDebts(lines);
-  if (!lines.length) throw new WriteError('El cliente no tiene deudas registradas: no se registró nada (un pago adelantado se anota en la nota).');
+  if (!lines.length) throw new WriteError('El cliente no tiene deudas registradas: no se registró nada (un pago adelantado se anota con agregar_saldo_a_favor).');
   if (Math.abs(before.deuda_total - expectedTotal) > CENT) {
     throw new WriteError(`La deuda cambió mientras tanto: ahora es ${before.deuda_total} y se esperaba ${expectedTotal}. No se registró nada.`);
   }
+  // Las lecturas de la transacción van antes de la primera escritura.
+  const movements = keepSurplus && !client.isNote
+    ? (await relatedRecords(db, transaction, account, route, CREDITS_COLLECTION, client, clients)).map((doc) => doc.data())
+    : null;
   let remaining = round2(amount);
   const left: DebtLine[] = [];
   for (const line of lines) {
@@ -1091,12 +1102,123 @@ export const registerPayment = (
     }
   }
   const surplus = round2(Math.max(0, remaining));
+  const applied = round2(amount - surplus);
+  const kept: CreditMovementDraft | null = movements && surplus > CENT
+    ? { amount: surplus, kind: 'deposit', entered: round2(amount), debtPaid: applied }
+    : null;
+  if (kept) writeCreditMovement(db, transaction, account, route, client, kept);
   return {
     cliente_id: client.id, nombre: client.name, reparto: route.name, cambiado: true,
     antes: before, despues: describeDebts(left),
-    monto_recibido: round2(amount), aplicado_a_deuda: round2(amount - surplus), sobrante: surplus,
+    monto_recibido: round2(amount), aplicado_a_deuda: applied, sobrante: surplus,
+    ...(movements && kept ? { a_favor: surplus, saldo_a_favor: creditBalance([...movements, kept]) } : {}),
   };
 });
+
+const writeCreditMovement = (
+  db: Firestore, transaction: Transaction, account: Account, route: Route, client: Client, movement: CreditMovementDraft,
+): void => {
+  transaction.set(db.collection(CREDITS_COLLECTION).doc(), {
+    ...dataScopeFields(account.uid, route.groupId),
+    ...getRelatedClientReference(client),
+    clientName: client.name,
+    clientAddress: client.address || '',
+    ...creditMovementFields(movement),
+    createdAt: new Date(),
+  });
+};
+
+type CreditAction = 'deposit' | 'use' | 'adjust';
+
+/**
+ * Saldo a favor (18/12/2026): lee deudas y movimientos del cliente en la
+ * transacción, arma el plan con creditMath (las mismas cuentas que la app) y
+ * escribe todo junto. `expectedBalance` es el saldo_a_favor que se leyó antes:
+ * si cambió (un reintento, otro teléfono), no se escribe nada. Cuando el
+ * movimiento no toca el saldo y va todo a deuda, ese control no alcanza y se
+ * exige `expectedDebt`.
+ */
+const changeCredit = (
+  db: Firestore, account: Account, clientId: string, action: CreditAction, amount: number,
+  expectedBalance: number, clients: Client[], expectedDebt?: number,
+): Promise<ChangeResult> => db.runTransaction(async (transaction) => {
+  const valid = action === 'adjust' ? amount === 0 || isValidCreditAmount(amount) : isValidCreditAmount(amount);
+  if (!valid) throw new WriteError(`Monto inválido: ${amount}.`);
+  if (!Number.isFinite(expectedBalance) || expectedBalance < 0) throw new WriteError(`saldo_esperado inválido: ${expectedBalance}.`);
+  if (expectedDebt !== undefined && (!Number.isFinite(expectedDebt) || expectedDebt < 0)) {
+    throw new WriteError(`deuda_esperada inválida: ${expectedDebt}.`);
+  }
+  const { client, route } = await loadForWrite(db, transaction, account, clientId);
+  if (client.isNote) throw new WriteError('Las notas no tienen saldo a favor.');
+  const debtDocs = await relatedRecords(db, transaction, account, route, 'debts', client, clients);
+  const movements = (await relatedRecords(db, transaction, account, route, CREDITS_COLLECTION, client, clients))
+    .map((doc) => doc.data());
+  const debtRefs = new Map(debtDocs.map((doc) => [doc.id, doc.ref]));
+  const debts: CreditDebtLine[] = debtDocs
+    .map((doc) => ({ id: doc.id, amount: Number(doc.data().amount) || 0, createdAtMs: parseDate(doc.data().createdAt)?.getTime() ?? 0 }))
+    .filter((debt) => debt.amount > 0);
+  const debtBefore = round2(debts.reduce((sum, debt) => sum + debt.amount, 0));
+  const balance = creditBalance(movements);
+  const before = { saldo_a_favor: balance, deuda_total: debtBefore };
+  if (Math.abs(balance - expectedBalance) > CENT) {
+    throw new WriteError(`El saldo a favor es ${balance}, no ${expectedBalance}: no se anotó nada (¿ya estaba anotado?). Revisá con ver_cliente.`);
+  }
+  if (expectedDebt !== undefined && Math.abs(debtBefore - expectedDebt) > CENT) {
+    throw new WriteError(`La deuda es ${debtBefore}, no ${expectedDebt}: no se anotó nada (¿ya estaba anotado?). Revisá con ver_cliente.`);
+  }
+  const plan: CreditPlan = action === 'deposit' ? planCreditDeposit(balance, debts, amount)
+    : action === 'use' ? planCreditUse(balance, debts, amount)
+      : planCreditAdjust(rawCreditBalance(movements), debts, amount);
+  const base = { cliente_id: client.id, nombre: client.name, reparto: route.name };
+  if (creditPlanChangesNothing(plan)) return { ...base, cambiado: false, antes: before, despues: before };
+  if (!plan.movement && expectedDebt === undefined) {
+    throw new WriteError(`Esto no cambia el saldo a favor (${balance}): va todo a la deuda (hoy ${debtBefore}). Para no aplicarlo dos veces, pasá también deuda_esperada = deuda_total de ver_cliente. No se anotó nada.`);
+  }
+  for (const change of plan.debtChanges) {
+    const ref = debtRefs.get(change.id)!;
+    if (change.newAmount === null) transaction.delete(ref);
+    else transaction.update(ref, { amount: change.newAmount });
+  }
+  if (plan.newDebtAmount > 0) {
+    // Mismo documento que anotar_deuda.
+    transaction.set(db.collection('debts').doc(), {
+      ...dataScopeFields(account.uid, route.groupId),
+      ...getRelatedClientReference(client),
+      clientName: client.name,
+      clientAddress: client.address || '',
+      amount: plan.newDebtAmount,
+      createdAt: new Date(),
+    });
+  }
+  if (plan.movement) writeCreditMovement(db, transaction, account, route, client, plan.movement);
+  return {
+    ...base, cambiado: true, antes: before,
+    despues: {
+      saldo_a_favor: creditBalance(plan.movement ? [...movements, plan.movement] : movements),
+      deuda_total: plan.debtAfter,
+    },
+    ...(action === 'adjust' ? {} : { monto: round2(amount) }),
+    ...(action === 'deposit' ? { aplicado_a_deuda: round2(debtBefore - plan.debtAfter), a_favor: plan.movement?.amount ?? 0 } : {}),
+    ...(action === 'use' ? { descontado_del_saldo: round2(Math.abs(plan.movement?.amount ?? 0)), deuda_anotada: plan.newDebtAmount } : {}),
+  };
+});
+
+/** El cliente dejó plata: salda primero lo que debía (las más viejas primero) y el resto queda a favor. */
+export const depositCredit = (
+  db: Firestore, account: Account, clientId: string, amount: number, expectedBalance: number, clients: Client[],
+  expectedDebt?: number,
+): Promise<ChangeResult> => changeCredit(db, account, clientId, 'deposit', amount, expectedBalance, clients, expectedDebt);
+
+/** Descuenta una compra del saldo a favor; lo que el saldo no cubre queda anotado como deuda nueva. */
+export const useCredit = (
+  db: Firestore, account: Account, clientId: string, amount: number, expectedBalance: number, clients: Client[],
+  expectedDebt?: number,
+): Promise<ChangeResult> => changeCredit(db, account, clientId, 'use', amount, expectedBalance, clients, expectedDebt);
+
+/** Corrige el saldo a favor a un valor exacto (un movimiento `adjust` por la diferencia). No toca deudas. */
+export const adjustCredit = (
+  db: Firestore, account: Account, clientId: string, newBalance: number, expectedBalance: number, clients: Client[],
+): Promise<ChangeResult> => changeCredit(db, account, clientId, 'adjust', newBalance, expectedBalance, clients);
 
 /**
  * «Revisar» en Deudas o «Gestionar transferencia → Agregar» en la tarjeta:

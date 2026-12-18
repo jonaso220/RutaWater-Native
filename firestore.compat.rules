@@ -96,6 +96,16 @@ service cloud.firestore {
       allow create: if canCreateIn(request.resource.data);
     }
 
+    // Saldo a favor de un cliente (18/12/2026): un documento por movimiento,
+    // con el monto con signo. Mismo alcance que las deudas.
+    match /client_credits/{id} {
+      allow read, delete: if inScope(resource.data);
+      allow update: if canUpdateTo(resource.data, request.resource.data)
+        && request.resource.data.amount is number;
+      allow create: if canCreateIn(request.resource.data)
+        && request.resource.data.amount is number;
+    }
+
     match /deliveries/{id} {
       allow read: if (resource == null && signedIn()) || inScope(resource.data);
       allow delete: if inScope(resource.data);

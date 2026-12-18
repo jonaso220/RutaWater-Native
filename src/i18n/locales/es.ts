@@ -858,6 +858,38 @@ export default {
     sendReminder: 'Enviar recordatorio',
   },
 
+  // Saldo a favor
+  credit: {
+    balance: 'A favor',
+    badge: 'A favor {{amount}}',
+    edit: 'Corregir el saldo a favor',
+    settle: 'Usar el saldo para pagar la deuda',
+    history: 'Historial',
+    historyMore: 'Ver {{count}} más',
+    historyLess: 'Ver menos',
+    historyDeposit: 'Dejó {{entered}}',
+    historyDepositDebt: 'Dejó {{entered}} · {{debt}} a deuda',
+    historyUse: 'Descuento',
+    historyUseDebt: 'Descuento de {{entered}} · {{debt}} a deuda',
+    historySettle: 'Pagó deuda con el saldo',
+    historyAdjust: 'Corrección a {{entered}}',
+    modeUse: 'Descontar',
+    modeDebt: 'Anotar deuda',
+    modeDeposit: 'Dejó plata',
+    use: 'Descontar',
+    previewUseLeft: 'Le quedan {{amount}} a favor.',
+    previewUseAll: 'El saldo a favor queda en $0.',
+    previewUseShort: 'Se descuentan {{used}} y quedan {{debt}} de deuda.',
+    previewDepositLeft: 'Queda con {{amount}} a favor.',
+    previewDepositPaysDebt: 'Se paga la deuda de {{paid}} y quedan {{amount}} a favor.',
+    previewDepositDebtLeft: 'Va a la deuda: queda debiendo {{debt}}.',
+    previewDepositDebtPaid: 'Paga justo la deuda: queda en $0.',
+    sheetTitle: 'Con saldo a favor',
+    sheetSummary_one: '{{count}} cliente · {{amount}}',
+    sheetSummary_other: '{{count}} clientes · {{amount}}',
+    usedForDebt: 'Tiene {{amount}} a favor: se descuenta de ahí.',
+  },
+
   // Payment dates (Deudas)
   paymentSchedule: {
     longDate: '{{weekday}} {{day}} de {{month}}',

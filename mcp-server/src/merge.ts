@@ -9,6 +9,7 @@ import { getClientAddresses, locationFields } from '../../src/utils/clientAddres
 import { getClientPhones } from '../../src/utils/clientPhones';
 import { carryOverHousePhotos } from '../../src/utils/housePhotos';
 import { belongsToProfileScope } from '../../src/utils/profileScope';
+import { CREDITS_COLLECTION } from '../../src/utils/creditMath';
 import { Account, routeForRecord } from './routes';
 import { FREQ_LABELS } from './views';
 import { ChangeResult, WriteError } from './writes';
@@ -16,8 +17,8 @@ import { ChangeResult, WriteError } from './writes';
 // Fusionar dos fichas de la misma persona (Jonathan, 22/10/2026). La app no
 // tiene esta acción: queda la ficha más completa (la de agenda si una la
 // tiene), se le suman los datos que solo tenía la otra y la otra se borra.
-// Deudas, transferencias, Parentesco y pedidos de una vez que apuntaban a la
-// borrada pasan a la que queda. Antes de escribir se guarda una copia de
+// Deudas, transferencias, saldo a favor, Parentesco y pedidos de una vez que
+// apuntaban a la borrada pasan a la que queda. Antes de escribir se guarda una copia de
 // todo lo que se toca, y deshacer_fusion lo vuelve a dejar como estaba.
 
 const digits = (value: string): string => (value || '').replace(/\D/g, '').slice(-8);
@@ -244,7 +245,13 @@ export interface MergeResult extends ChangeResult {
 }
 
 /** Lo que el servidor ya tiene cargado en vivo: así la fusión no relee colecciones enteras. */
-export interface MergeCache { clients: Client[]; debts: Array<{ id: string }>; transfers: Array<{ id: string }> }
+export interface MergeCache {
+  clients: Client[];
+  debts: Array<{ id: string }>;
+  transfers: Array<{ id: string }>;
+  // Movimientos de saldo a favor (client_credits).
+  credits: Array<{ id: string }>;
+}
 
 export const mergeClients = async (
   db: Firestore, account: Account, idA: string, idB: string, apply: boolean, backupDir: string, cache: MergeCache,
@@ -276,13 +283,16 @@ export const mergeClients = async (
     const dropStable = getStableClientId(drop);
     const { updates, added, pendingNote } = mergeFields(keep, drop, includeNote);
 
-    // Lo que apuntaba a la ficha que se borra (deudas, transferencias, Parentesco y otras fichas del
+    // Lo que apuntaba a la ficha que se borra (deudas, transferencias, saldo a favor, Parentesco y otras fichas del
     // cliente): se busca en la copia en vivo y cada documento se vuelve a leer acá antes de tocarlo.
     const identity = buildClientIdentityIndex(cache.clients);
     const pointsToDrop = (data: DocumentData) => data.clientId === drop.id
       || (dropStable !== keepStable && getRelatedRecordStableClientId(data as any, identity) === dropStable);
     const records: Array<{ ref: DocumentReference; data: DocumentData; kind: string }> = [];
-    for (const [collection, items, kind] of [['debts', cache.debts, 'deuda'], ['transfers', cache.transfers, 'transferencia']] as const) {
+    for (const [collection, items, kind] of [
+      ['debts', cache.debts, 'deuda'], ['transfers', cache.transfers, 'transferencia'],
+      [CREDITS_COLLECTION, cache.credits, 'saldo'],
+    ] as const) {
       for (const item of items) {
         if (!pointsToDrop(item as any)) continue;
         const snap = await transaction.get(db.collection(collection).doc(item.id));
@@ -314,6 +324,7 @@ export const mergeClients = async (
       se_suma: added.length ? added : ['nada: la que queda ya tiene todos los datos'],
       deudas_movidas: records.filter((record) => record.kind === 'deuda').length,
       transferencias_movidas: records.filter((record) => record.kind === 'transferencia').length,
+      movimientos_de_saldo_movidos: records.filter((record) => record.kind === 'saldo').length,
       familiares_actualizados: relatives.map((client) => client.name),
       otras_fichas_del_cliente: siblings.map((client) => client.name),
       ...(pendingNote ? { nota_de_la_copia_sin_sumar: pendingNote } : {}),

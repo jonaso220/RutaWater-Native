@@ -1,4 +1,5 @@
-import type { Client, Debt, Transfer } from '../../src/types';
+import type { Client, CreditMovement, Debt, Transfer } from '../../src/types';
+import { creditBalance } from '../../src/utils/creditMath';
 import es from '../../src/i18n/locales/es';
 import {
   fuzzyMatch, getDayIndex, getNextVisitDate, matchScore, normalizePhone, parseDate, toLocalDateString,
@@ -102,6 +103,8 @@ export interface ClientContext {
   route: Route;
   catalog: CatalogProduct[];
   debts?: Debt[];
+  // Movimientos de saldo a favor del cliente (ya filtrados con creditsForClient).
+  credits?: CreditMovement[];
   // Fichas del mismo reparto, para resolver Parentesco.
   clients?: Client[];
   // Día de semana de la visita (agenda): con varios días, cada uno tiene sus productos y su estrella.
@@ -156,6 +159,23 @@ export const clientSummary = (client: Client, context: ClientContext) => {
   };
 };
 
+const CREDIT_KIND_LABELS: Record<string, string> = { deposit: 'dejó', use: 'descuento', adjust: 'corrección' };
+
+/** Últimos movimientos de saldo a favor, del más nuevo al más viejo. */
+export const creditHistory = (credits: CreditMovement[], limit = 10) => credits
+  .map((movement) => ({ movement, at: parseDate(movement.createdAt) }))
+  .sort((a, b) => (b.at?.getTime() ?? 0) - (a.at?.getTime() ?? 0) || b.movement.id.localeCompare(a.movement.id))
+  .slice(0, limit)
+  .map(({ movement, at }) => ({
+    fecha: at?.toISOString() ?? null,
+    tipo: CREDIT_KIND_LABELS[movement.kind] || movement.kind,
+    // Con signo: positivo suma al saldo, negativo resta.
+    monto: Number(movement.amount) || 0,
+    ingresado: Number(movement.entered ?? Math.abs(Number(movement.amount) || 0)) || 0,
+    ...(movement.debtPaid ? { a_deuda: movement.debtPaid } : {}),
+    ...(movement.debtAdded ? { deuda_anotada: movement.debtAdded } : {}),
+  }));
+
 /** Ficha completa: resumen + teléfonos, direcciones y datos de agenda. */
 export const clientDetail = (client: Client, context: ClientContext) => ({
   ...clientSummary(client, context),
@@ -192,6 +212,11 @@ export const clientDetail = (client: Client, context: ClientContext) => ({
     monto: Number(debt.amount) || 0,
     fecha: parseDate(debt.createdAt)?.toISOString() ?? null,
   })),
+  // Saldo a favor: suma de los movimientos (nunca negativo) y los últimos 10.
+  ...(context.credits ? {
+    saldo_a_favor: creditBalance(context.credits),
+    movimientos_saldo: creditHistory(context.credits),
+  } : {}),
 });
 
 export const searchClients = (clients: Client[], term: string, includeInactive: boolean): Client[] => {
@@ -304,6 +329,39 @@ export const debtReport = (clients: Client[], debts: Debt[], routeName: string, 
 export const debtsForClient = (clients: Client[], debts: Debt[], client: Client): Debt[] => {
   const { byStableId } = debtIndex(clients, debts);
   return byStableId.get(getStableClientId(client)) || [];
+};
+
+/** Movimientos de saldo a favor agrupados por cliente, con la misma identidad estable que las deudas. */
+export const creditIndex = (clients: Client[], credits: CreditMovement[]) => {
+  const identity = buildClientIdentityIndex(clients);
+  const byStableId = new Map<string, CreditMovement[]>();
+  credits.forEach((movement) => {
+    const stableId = getRelatedRecordStableClientId(movement, identity);
+    byStableId.set(stableId, [...(byStableId.get(stableId) || []), movement]);
+  });
+  return { identity, byStableId };
+};
+
+export const creditsForClient = (clients: Client[], credits: CreditMovement[], client: Client): CreditMovement[] => {
+  const { byStableId } = creditIndex(clients, credits);
+  return byStableId.get(getStableClientId(client)) || [];
+};
+
+/** Clientes con saldo a favor, de mayor a menor. */
+export const creditReport = (clients: Client[], credits: CreditMovement[], routeName: string) => {
+  const { identity, byStableId } = creditIndex(clients, credits);
+  return [...byStableId.entries()]
+    .map(([stableId, list]) => {
+      const client = resolveClientForStableId(stableId, identity);
+      return {
+        cliente_id: client?.id ?? null,
+        nombre: client?.name || list[0]?.clientName || '(cliente borrado)',
+        saldo_a_favor: creditBalance(list),
+        reparto: routeName,
+      };
+    })
+    .filter((entry) => entry.saldo_a_favor > 0)
+    .sort((a, b) => b.saldo_a_favor - a.saldo_a_favor);
 };
 
 /** Si el cliente figura en la lista Transferencias (pendiente de revisar). */

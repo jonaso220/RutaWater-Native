@@ -1,4 +1,5 @@
 import { useCallback, useRef, useMemo } from 'react';
+import { CREDITS_COLLECTION } from '../utils/creditMath';
 import { Alert } from 'react-native';
 import i18n from '../i18n';
 import { enqueueVisitCommand } from '../services/visitCompletion';
@@ -539,7 +540,7 @@ export const useClients = ({ userId, groupId, scopeReadVersion = 0 }: UseClients
         groupId,
         scopeReadVersion,
       );
-      await Promise.all((['debts', 'transfers'] as const).map(async (collection) => {
+      await Promise.all((['debts', 'transfers', CREDITS_COLLECTION] as const).map(async (collection) => {
         let scopedQuery = db.collection(collection)
           .where(field, '==', value)
           .where('clientId', '==', clientId);
@@ -1311,7 +1312,7 @@ export const useClients = ({ userId, groupId, scopeReadVersion = 0 }: UseClients
         groupId,
         scopeReadVersion,
       );
-      for (const collection of ['debts', 'transfers'] as const) {
+      for (const collection of ['debts', 'transfers', CREDITS_COLLECTION] as const) {
         let scopedQuery = db.collection(collection).where(field, '==', value);
         if (additionalFilter) {
           scopedQuery = scopedQuery.where(

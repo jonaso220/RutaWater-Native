@@ -10,16 +10,17 @@ Reutiliza la lógica de la app (`src/utils`): la agenda se calcula con `getNextV
 |---|---|
 | `listar_repartos`, `ver_productos` | `fijar_productos` (solo los indicados; 0 quita) |
 | `buscar_clientes` (nombre, dirección o teléfono) | `actualizar_nota` (con `nota_esperada` para no pisar cambios) |
-| `ver_cliente` (ficha completa, Parentesco con WhatsApp de cada familiar, deudas con total, transferencia pendiente y mensaje de «Enviar total») | `marcar_favorito` (fija, no alterna) |
+| `ver_cliente` (ficha completa, Parentesco con WhatsApp de cada familiar, deudas con total, saldo a favor con sus últimos movimientos, transferencia pendiente y mensaje de «Enviar total») | `marcar_favorito` (fija, no alterna) |
 | `agenda_del_dia` («hoy», «mañana» o aaaa-mm-dd, con atrasadas y plantillas de WhatsApp) | `marcar_listo` (rechaza fechas que no son visita pendiente) |
 | `sugerir_posicion` (inserción más barata en el recorrido de una fecha, en línea recta; sin coordenadas no sugiere y dice cuáles faltan) | `cambiar_posicion` (como «Cambiar posición» de la tarjeta: mismo `planPositionChange` que la app, una escritura) |
-| `listar_deudas` | `deshacer_listo` |
+| `listar_deudas`, `listar_saldos_a_favor` | `deshacer_listo` |
 | | `adelantar_visita` (próxima visita a una fecha más cercana del mismo día) |
 | | `agendar_una_vez` (como Directorio → Agendar → Una vez: la ficha de directorio pasa a ser la visita; a un cliente en agenda se le agrega otra ficha; no duplica una visita del mismo día; rechaza fechas pasadas; con `ubicar: true` la deja donde indica `sugerir_posicion` en vez de primera) |
 | | `cambiar_frecuencia` (semanal, quincenal, cada 3 semanas, mensual; mantiene los días) |
 | | `cambiar_fecha` (como la fecha de inicio de Editar cliente: la próxima visita a cualquier fecha futura, opcionalmente con otra frecuencia; un cliente de un solo día o un pedido de una vez pasa al día de esa fecha, con `ubicar: true` donde indica `sugerir_posicion`) |
 | | `quitar_de_la_lista` (como «Quitar de la lista» de Inicio: saca ese día de semana; si era el único vuelve al Directorio; un pedido de una vez repetido se borra en vez de quedar como copia) |
-| | `registrar_pago` (como Registrar pago / Editar deuda: salda las más viejas primero, deja el saldo de un pago parcial; exige `deuda_esperada` para no pagar dos veces; devuelve el `sobrante`) |
+| | `registrar_pago` (como Registrar pago / Editar deuda: salda las más viejas primero, deja el saldo de un pago parcial; exige `deuda_esperada` para no pagar dos veces; devuelve el `sobrante`, que con `dejar_a_favor: true` queda como saldo a favor) |
+| | `agregar_saldo_a_favor`, `descontar_saldo_a_favor`, `corregir_saldo_a_favor` (saldo a favor = suma de los movimientos de `client_credits`, con las cuentas de `src/utils/creditMath.ts` que usa la app: la plata que deja salda primero la deuda; lo que el saldo no cubre al descontar queda como deuda; exigen `saldo_esperado` para no anotar dos veces) |
 | | `marcar_revisar_transferencia` (como «Revisar» en Deudas; no duplica y nunca marca como revisada) |
 | | `crear_cliente` (como Directorio → «+»: ficha solo de directorio, sin productos ni visitas, con coordenadas del link de Maps; si ya hay una ficha con ese teléfono no crea otra) |
 

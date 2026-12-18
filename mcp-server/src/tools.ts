@@ -21,6 +21,8 @@ import { readNoticeRules, readProgress, readSpecialDates, setNoticeException } f
 import { saveContact } from './contacts';
 import { estimateArrival, MAP_START_FIELD, plannedStart, requestedArrival, requestedUntil, withRequestedArrival } from './eta';
 import { DELIVERIES_COLLECTION } from '../../src/utils/deliveryRecords';
+import { creditBalance } from '../../src/utils/creditMath';
+import { getStableClientId } from '../../src/utils/clientIdentity';
 import { scopeQueries } from './store';
 import { mergeClients, undoMerge } from './merge';
 import { broadcastRecipients, copyDay } from './dayTools';
@@ -29,13 +31,13 @@ import type { ServerConfig } from './config';
 import { findRoute, Route } from './routes';
 import type { Store } from './store';
 import {
-  addDays, agendaFor, clientDetail, clientSummary, dayCoordinates, debtReport, debtsForClient, debtTotalMessage, hasPendingTransfer,
+  addDays, agendaFor, clientDetail, clientSummary, creditIndex, creditReport, creditsForClient, dayCoordinates, debtReport, debtsForClient, debtTotalMessage, hasPendingTransfer,
   isValidIsoDate, nextVisit, productCatalog, searchClients, suggestPosition, todayKey, weekdayOf, whatsappOf, whatsappTemplates,
 } from './views';
 import {
   advanceVisit, ChangeResult, changeFrequency, changePosition, createClient, createDayNote, deleteDayNote, markDone, markTransferForReview, registerPayment, removeFromList, rescheduleClient, scheduleOnce, setNote,
   addPhone, changeAddress, changeName, setBilling,
-  addDebt, addLocation, changeDays, fixDebt, moveDebts, RELATIONSHIPS, removePhone, scheduleRecurring, setInactive, setPaymentSchedule, setRelationship, setProducts, setStar, undoDone, updateDayNote, WriteError,
+  addDebt, addLocation, adjustCredit, changeDays, depositCredit, fixDebt, useCredit, moveDebts, RELATIONSHIPS, removePhone, scheduleRecurring, setInactive, setPaymentSchedule, setRelationship, setProducts, setStar, undoDone, updateDayNote, WriteError,
 } from './writes';
 
 const INSTRUCTIONS = `Acceso directo a RutaWater (reparto de agua) de la cuenta configurada.
@@ -52,7 +54,8 @@ const INSTRUCTIONS = `Acceso directo a RutaWater (reparto de agua) de la cuenta 
 - cambiar_frecuencia cambia semanal/quincenal/cada 3 semanas/mensual manteniendo los días (como Editar cliente).
 - cambiar_fecha pasa la próxima visita a otra fecha, antes o después (como la fecha de inicio de Editar cliente), y opcionalmente cambia la frecuencia en la misma llamada. Si la fecha cae otro día de semana, un cliente de un solo día o un pedido de una vez pasa a ese día (con ubicar=true, donde indica sugerir_posicion).
 - quitar_de_la_lista saca al cliente de la lista de ese día de semana (como «Quitar de la lista» en Inicio): con varios días le saca solo ese; si era el único, vuelve al Directorio. Un pedido de una vez de alguien que tiene otra ficha se borra en vez de dejar una copia en el Directorio.
-- registrar_pago salda deudas como Registrar pago / Editar deuda de la app (las más viejas primero; un pago parcial deja el saldo). Pasá deuda_esperada = deuda_total de ver_cliente: si cambió no registra nada. Lo pagado de más vuelve como «sobrante» y no se guarda: es propina salvo que el cliente pida dejarlo a favor (ahí, anotalo en la nota).
+- registrar_pago salda deudas como Registrar pago / Editar deuda de la app (las más viejas primero; un pago parcial deja el saldo). Pasá deuda_esperada = deuda_total de ver_cliente: si cambió no registra nada. Lo pagado de más vuelve como «sobrante» y no se guarda (propina); si el cliente pide dejarlo a favor, pasá dejar_a_favor=true y queda como saldo a favor.
+- Saldo a favor (plata que el cliente dejó adelantada; ver_cliente trae saldo_a_favor y movimientos_saldo): agregar_saldo_a_favor anota plata que dejó (primero salda lo que debía, el resto queda a favor); descontar_saldo_a_favor descuenta una compra (lo que el saldo no cubre queda anotado como deuda); corregir_saldo_a_favor lo deja en un valor exacto. Las tres piden saldo_esperado = saldo_a_favor de ver_cliente para no anotar dos veces. listar_saldos_a_favor muestra quiénes tienen.
 - crear_nota_del_dia, editar_nota_del_dia y borrar_nota_del_dia manejan las notas sueltas de la agenda (tarjetas «NOTA»); la nota de un cliente es actualizar_nota.
 - fijar_facturacion guarda el RUT (12 dígitos), la razón social y el email de facturación de la ficha; la cédula nunca se guarda.
 - agregar_telefono suma un teléfono a la ficha (hasta 5, como Editar cliente → Teléfonos); con principal=true pasa a ser el de WhatsApp y llamadas. Los que ya tenía quedan.
@@ -71,7 +74,7 @@ const INSTRUCTIONS = `Acceso directo a RutaWater (reparto de agua) de la cuenta 
 - No se puede desde acá: borrar clientes, alarmas (viven en el teléfono) ni marcar transferencias revisadas.
 - marcar_revisar_transferencia deja al cliente en la lista Transferencias (como Revisar en Deudas). Marcar una transferencia como revisada queda solo para la app.
 - crear_cliente crea una ficha nueva solo de directorio (como Directorio → «+»), sin productos ni visitas; si ya hay una ficha con ese teléfono no crea otra y la devuelve. Después se agenda con agendar_una_vez. Crear clientes solo cuando Jonathan lo pide o cuando un cliente nuevo pide el servicio y manda su link o ubicación (después se le avisa a Jonathan).
-- fusionar_duplicados junta dos fichas de la misma persona: queda la de agenda (o la más completa), se le suman los datos que solo tenía la otra y la otra se borra; deudas, transferencias y Parentesco pasan a la que queda. Primero sin aplicar (vista previa) y después con aplicar=true. deshacer_fusion la revierte con la copia que deja.
+- fusionar_duplicados junta dos fichas de la misma persona: queda la de agenda (o la más completa), se le suman los datos que solo tenía la otra y la otra se borra; deudas, transferencias, saldo a favor y Parentesco pasan a la que queda. Primero sin aplicar (vista previa) y después con aplicar=true. deshacer_fusion la revierte con la copia que deja.
 - abrir_whatsapp abre en el Mac el chat de un número con un borrador (como Avisar o el ícono de WhatsApp de la tarjeta); con plantilla="aviso_manana" usa el aviso de Ajustes. Solo deja el borrador: enviar y verificar sigue en WhatsApp.
 - transcribir_audio transcribe en el Mac los últimos audios de WhatsApp guardados en Descargas (sirve aunque los comandos corran en una VM sin acceso a Descargas).
 - WhatsApp por la API (coexistencia, gratis): leer_whatsapp trae los mensajes de clientes sin atender con su conversación y sus fichas; leer_chat_whatsapp trae un chat aunque no tenga pendientes; chats_sin_ficha lista los chats de quienes no tienen tarjeta propia; transcribir_whatsapp transcribe sus audios; ver_archivo_whatsapp muestra una foto o comprobante; responder_whatsapp contesta dentro de las 24 h (hasta el tope del mes); marcar_whatsapp_atendido los da por resueltos y los marca leídos; excluir_chat deja afuera un chat que no es de clientes (un amigo, un familiar) cuando Jonathan lo pide. Avisos y recordatorios NUNCA por la API: se cobran; van por la app en el Mac.
@@ -232,16 +235,17 @@ export const registerTools = (server: McpServer, store: Store, config: ServerCon
 
   server.registerTool('ver_cliente', {
     title: 'Ver cliente',
-    description: 'Ficha completa: teléfonos, direcciones, productos, nota, estrella, próxima visita, Parentesco (familiares con su WhatsApp), deudas con su total, si tiene una transferencia pendiente de revisar y el mensaje de «Enviar total».',
+    description: 'Ficha completa: teléfonos, direcciones, productos, nota, estrella, próxima visita, Parentesco (familiares con su WhatsApp), deudas con su total, saldo a favor (saldo_a_favor y sus últimos 10 movimientos), si tiene una transferencia pendiente de revisar y el mensaje de «Enviar total».',
     inputSchema: { cliente_id: z.string().min(1) },
     annotations: { readOnlyHint: true },
   }, handle(async ({ cliente_id }: { cliente_id: string }) => {
     const { client, route, all } = await findClient(cliente_id);
     const debts = debtsForClient(all, await store.getDebts(route), client);
     const total = debts.reduce((sum, debt) => sum + (Number(debt.amount) || 0), 0);
+    const credits = creditsForClient(all, await store.getCredits(route), client);
     const settings = await store.getSettings();
     return {
-      ...clientDetail(client, { route, catalog: productCatalog(settings), debts, clients: all }),
+      ...clientDetail(client, { route, catalog: productCatalog(settings), debts, credits, clients: all }),
       transferencia_pendiente: hasPendingTransfer(all, await store.getTransfers(route), client),
       // Texto exacto de «Enviar total ($X)» en Deudas, para mandarlo por WhatsApp.
       ...(total > 0 ? { mensaje_total_deuda: debtTotalMessage(settings.whatsappDeuda, total) } : {}),
@@ -250,7 +254,7 @@ export const registerTools = (server: McpServer, store: Store, config: ServerCon
 
   server.registerTool('agenda_del_dia', {
     title: 'Agenda del día',
-    description: 'Clientes que Inicio muestra para una fecha, en el orden del reparto, con productos, estrella, «una vez», nota y WhatsApp. Incluye las plantillas de aviso.',
+    description: 'Clientes que Inicio muestra para una fecha, en el orden del reparto, con productos, estrella, «una vez», nota, WhatsApp, deuda_total y saldo_a_favor (solo si tiene). Incluye las plantillas de aviso.',
     inputSchema: {
       fecha: z.string().describe('aaaa-mm-dd, «hoy» o «mañana»'),
       reparto: z.string().optional().describe('Id o nombre del reparto; por defecto todos'),
@@ -264,11 +268,15 @@ export const registerTools = (server: McpServer, store: Store, config: ServerCon
     for (const route of await routesFor(reparto)) {
       const clients = await store.getClients(route);
       const debts = await store.getDebts(route);
+      const credits = creditIndex(clients, await store.getCredits(route)).byStableId;
+      const balanceOf = (client: Client) => creditBalance(credits.get(getStableClientId(client)) || []);
       const agenda = agendaFor(clients, date).map(({ client, occurrence, overdue, position }) => ({
         posicion: position,
         ...clientSummary(client, {
           route, catalog: products, debts: debtsForClient(clients, debts, client), day: weekdayOf(occurrence),
         }),
+        // Solo si tiene plata a favor.
+        ...(balanceOf(client) > 0 ? { saldo_a_favor: balanceOf(client) } : {}),
         // Dónde se entrega ese día (casa, trabajo…): la elegida en la tarjeta para ese día de semana.
         direccion_del_dia: getClientLocationForDay(client, weekdayOf(occurrence)).address,
         fecha_visita: occurrence,
@@ -297,6 +305,20 @@ export const registerTools = (server: McpServer, store: Store, config: ServerCon
     }
     report.sort((a, b) => b.total - a.total);
     return { total_general: report.reduce((sum, entry) => sum + entry.total, 0), clientes: report };
+  }));
+
+  server.registerTool('listar_saldos_a_favor', {
+    title: 'Listar saldos a favor',
+    description: 'Clientes que tienen saldo a favor (plata que dejaron adelantada), de mayor a menor. El detalle de movimientos de cada uno está en ver_cliente. Solo lectura.',
+    inputSchema: { reparto: z.string().optional() },
+    annotations: { readOnlyHint: true },
+  }, handle(async ({ reparto }: { reparto?: string }) => {
+    const report = [];
+    for (const route of await routesFor(reparto)) {
+      report.push(...creditReport(await store.getClients(route), await store.getCredits(route), route.name));
+    }
+    report.sort((a, b) => b.saldo_a_favor - a.saldo_a_favor);
+    return { total_general: Math.round(report.reduce((sum, entry) => sum + entry.saldo_a_favor, 0) * 100) / 100, clientes: report };
   }));
 
   server.registerTool('sugerir_posicion', {
@@ -635,7 +657,7 @@ export const registerTools = (server: McpServer, store: Store, config: ServerCon
 
   server.registerTool('cambiar_nombre', {
     title: 'Cambiar nombre',
-    description: 'Cambia el nombre de la ficha del cliente, como Editar cliente → Nombre en la app; como la app, el nombre nuevo pasa también a las deudas y transferencias de esa ficha. Solo esa ficha: devuelve en otras_fichas las demás de la misma persona (visitas de una vez, copias) con su nombre, que no se tocan. Devuelve antes/después.',
+    description: 'Cambia el nombre de la ficha del cliente, como Editar cliente → Nombre en la app; como la app, el nombre nuevo pasa también a las deudas, transferencias y movimientos de saldo a favor de esa ficha. Solo esa ficha: devuelve en otras_fichas las demás de la misma persona (visitas de una vez, copias) con su nombre, que no se tocan. Devuelve antes/después.',
     inputSchema: {
       cliente_id: z.string().min(1),
       nombre: z.string().min(1).max(120).describe('Como en las fichas, por ejemplo «Fernando - Local La Plazita»'),
@@ -744,6 +766,53 @@ export const registerTools = (server: McpServer, store: Store, config: ServerCon
   }, write('pasar_deuda', async ({ de_cliente_id, a_cliente_id, deuda_esperada }) => {
     const { all } = await findClient(de_cliente_id);
     return moveDebts(store.db, await store.refreshAccount(), de_cliente_id, a_cliente_id, deuda_esperada, all);
+  }));
+
+  const expectedCredit = {
+    saldo_esperado: z.number().min(0).describe('saldo_a_favor actual según ver_cliente (0 si no tiene)'),
+    deuda_esperada: z.number().min(0).optional().describe('deuda_total actual según ver_cliente; obligatoria solo cuando el movimiento no cambia el saldo y va todo a deuda'),
+  };
+
+  server.registerTool('agregar_saldo_a_favor', {
+    title: 'Agregar saldo a favor',
+    description: 'Anota plata que el cliente dejó adelantada. Si debía, primero salda esas deudas (las más viejas primero, como registrar_pago) y solo el resto queda a favor. saldo_esperado = saldo_a_favor que leíste en ver_cliente: si cambió, no se anota nada (evita anotarlo dos veces). Si la plata no alcanza a cubrir la deuda (no queda nada a favor) pide también deuda_esperada. Devuelve saldo y deuda antes y después, aplicado_a_deuda y a_favor.',
+    inputSchema: {
+      cliente_id: z.string().min(1),
+      monto: z.number().positive().max(10_000_000).describe('Plata que dejó, en pesos'),
+      ...expectedCredit,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
+  }, write('agregar_saldo_a_favor', async ({ cliente_id, monto, saldo_esperado, deuda_esperada }) => {
+    const { all } = await findClient(cliente_id);
+    return depositCredit(store.db, await store.refreshAccount(), cliente_id, monto, saldo_esperado, all, deuda_esperada);
+  }));
+
+  server.registerTool('descontar_saldo_a_favor', {
+    title: 'Descontar del saldo a favor',
+    description: 'Descuenta del saldo a favor lo que se le dejó (por ejemplo un bidón de $380). Si el saldo no alcanza, lo que falta queda anotado como deuda nueva en la misma operación (saldo 300, descontar 380: saldo 0 y deuda de 80). saldo_esperado = saldo_a_favor que leíste en ver_cliente: si cambió, no se descuenta nada (evita descontar dos veces). Si no tiene saldo (todo iría a deuda) pide también deuda_esperada. Devuelve saldo y deuda antes y después, descontado_del_saldo y deuda_anotada.',
+    inputSchema: {
+      cliente_id: z.string().min(1),
+      monto: z.number().positive().max(10_000_000).describe('Total a descontar, en pesos'),
+      ...expectedCredit,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
+  }, write('descontar_saldo_a_favor', async ({ cliente_id, monto, saldo_esperado, deuda_esperada }) => {
+    const { all } = await findClient(cliente_id);
+    return useCredit(store.db, await store.refreshAccount(), cliente_id, monto, saldo_esperado, all, deuda_esperada);
+  }));
+
+  server.registerTool('corregir_saldo_a_favor', {
+    title: 'Corregir saldo a favor',
+    description: 'Deja el saldo a favor en un valor exacto (para un monto mal anotado; 0 lo deja sin saldo). Queda en el historial como una corrección por la diferencia y no toca las deudas. saldo_esperado = saldo_a_favor que leíste en ver_cliente: si cambió, no se corrige nada. Devuelve saldo y deuda antes y después.',
+    inputSchema: {
+      cliente_id: z.string().min(1),
+      saldo_nuevo: z.number().min(0).max(10_000_000).describe('Saldo a favor que tiene que quedar, en pesos'),
+      saldo_esperado: expectedCredit.saldo_esperado,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
+  }, write('corregir_saldo_a_favor', async ({ cliente_id, saldo_nuevo, saldo_esperado }) => {
+    const { all } = await findClient(cliente_id);
+    return adjustCredit(store.db, await store.refreshAccount(), cliente_id, saldo_nuevo, saldo_esperado, all);
   }));
 
   server.registerTool('fijar_parentesco', {
@@ -966,7 +1035,7 @@ export const registerTools = (server: McpServer, store: Store, config: ServerCon
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
   }, write('quitar_de_la_lista', async ({ cliente_id, fecha }) => {
     const { all, route } = await findClient(cliente_id);
-    const related = async () => [...await store.getDebts(route), ...await store.getTransfers(route)];
+    const related = async () => [...await store.getDebts(route), ...await store.getTransfers(route), ...await store.getCredits(route)];
     return removeFromList(store.db, await store.refreshAccount(), all, cliente_id, resolveDate(fecha), related);
   }));
 
@@ -1076,7 +1145,7 @@ export const registerTools = (server: McpServer, store: Store, config: ServerCon
 
   server.registerTool('fusionar_duplicados', {
     title: 'Fusionar fichas duplicadas',
-    description: 'Junta dos fichas de la misma persona (por ejemplo, la de agenda y una copia en el directorio). Queda la que tiene visitas en la agenda; si ninguna tiene, la activa con más datos. A esa se le suman los datos que solo tenía la otra (teléfonos, direcciones que no estaban, link de Maps y coordenadas, RUT/razón social/email, Parentesco, última entrega; la nota de una copia de directorio solo con sumar_nota=true) y la otra se borra. Las deudas, transferencias, familiares y otras fichas que apuntaban a la borrada pasan a la que queda. No fusiona dos fichas que tienen visitas (se perdería una). Sin aplicar devuelve la vista previa (qué queda, qué se suma, qué se mueve) y no escribe nada; con aplicar=true fusiona y guarda una copia de todo lo que tocó (campo copia) para deshacer_fusion.',
+    description: 'Junta dos fichas de la misma persona (por ejemplo, la de agenda y una copia en el directorio). Queda la que tiene visitas en la agenda; si ninguna tiene, la activa con más datos. A esa se le suman los datos que solo tenía la otra (teléfonos, direcciones que no estaban, link de Maps y coordenadas, RUT/razón social/email, Parentesco, última entrega; la nota de una copia de directorio solo con sumar_nota=true) y la otra se borra. Las deudas, transferencias, movimientos de saldo a favor, familiares y otras fichas que apuntaban a la borrada pasan a la que queda. No fusiona dos fichas que tienen visitas (se perdería una). Sin aplicar devuelve la vista previa (qué queda, qué se suma, qué se mueve) y no escribe nada; con aplicar=true fusiona y guarda una copia de todo lo que tocó (campo copia) para deshacer_fusion.',
     inputSchema: {
       cliente_a: z.string().min(1),
       cliente_b: z.string().min(1),
@@ -1086,13 +1155,15 @@ export const registerTools = (server: McpServer, store: Store, config: ServerCon
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false },
   }, write('fusionar_duplicados', async ({ cliente_a, cliente_b, aplicar, sumar_nota }) => {
     const { route, all } = await findClient(cliente_a);
-    const cache = { clients: all, debts: await store.getDebts(route), transfers: await store.getTransfers(route) };
+    const cache = {
+      clients: all, debts: await store.getDebts(route), transfers: await store.getTransfers(route), credits: await store.getCredits(route),
+    };
     return mergeClients(store.db, await store.refreshAccount(), cliente_a, cliente_b, !!aplicar, mergeBackups, cache, !!sumar_nota);
   }));
 
   server.registerTool('deshacer_fusion', {
     title: 'Deshacer una fusión',
-    description: 'Vuelve a dejar las fichas, deudas, transferencias y familiares como estaban antes de una fusión, con la copia que devolvió fusionar_duplicados (campo copia). La ficha borrada vuelve con el mismo id. Pisa los cambios que se hayan hecho después en esas fichas.',
+    description: 'Vuelve a dejar las fichas, deudas, transferencias, saldo a favor y familiares como estaban antes de una fusión, con la copia que devolvió fusionar_duplicados (campo copia). La ficha borrada vuelve con el mismo id. Pisa los cambios que se hayan hecho después en esas fichas.',
     inputSchema: { copia: z.string().min(1).describe('Ruta del archivo de copia') },
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
   }, write('deshacer_fusion', async ({ copia }) => {
@@ -1117,16 +1188,17 @@ export const registerTools = (server: McpServer, store: Store, config: ServerCon
 
   server.registerTool('registrar_pago', {
     title: 'Registrar pago',
-    description: 'Registra un pago de deuda como Deudas en la app: salda las deudas más viejas primero (Registrar pago) y, si el monto no cubre una, la deja con el saldo que queda (Editar deuda). deuda_esperada = deuda_total que leíste en ver_cliente: si cambió, no se registra nada (evita pagos dobles). Devuelve antes/después, aplicado_a_deuda y sobrante (pago de más, que RutaWater no guarda). Falla si el cliente no tiene deudas.',
+    description: 'Registra un pago de deuda como Deudas en la app: salda las deudas más viejas primero (Registrar pago) y, si el monto no cubre una, la deja con el saldo que queda (Editar deuda). deuda_esperada = deuda_total que leíste en ver_cliente: si cambió, no se registra nada (evita pagos dobles). Devuelve antes/después, aplicado_a_deuda y sobrante (pago de más): por defecto no se guarda (propina); con dejar_a_favor=true queda como saldo a favor del cliente (a_favor y saldo_a_favor en la respuesta). Falla si el cliente no tiene deudas (plata adelantada sin deuda: agregar_saldo_a_favor).',
     inputSchema: {
       cliente_id: z.string().min(1),
       monto: z.number().positive().max(10_000_000).describe('Monto recibido, en pesos'),
       deuda_esperada: z.number().min(0).describe('deuda_total actual según ver_cliente'),
+      dejar_a_favor: z.boolean().optional().describe('true: lo pagado de más queda como saldo a favor (solo si el cliente lo pidió); por defecto no se guarda'),
     },
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false },
-  }, write('registrar_pago', async ({ cliente_id, monto, deuda_esperada }) => {
+  }, write('registrar_pago', async ({ cliente_id, monto, deuda_esperada, dejar_a_favor }) => {
     const { all } = await findClient(cliente_id);
-    return registerPayment(store.db, await store.refreshAccount(), cliente_id, monto, deuda_esperada, all);
+    return registerPayment(store.db, await store.refreshAccount(), cliente_id, monto, deuda_esperada, all, !!dejar_a_favor);
   }));
 
   server.registerTool('abrir_whatsapp', {

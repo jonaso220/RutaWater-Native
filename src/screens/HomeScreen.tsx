@@ -36,6 +36,7 @@ import { dataScopeQuery } from '../utils/dataScope';
 import { useAuthContext } from '../context/AuthContext';
 import { useClientsStore } from '../stores/clientsStore';
 import { useDebtsStore } from '../stores/debtsStore';
+import { useCreditsStore } from '../stores/creditsStore';
 import { useTransfersStore } from '../stores/transfersStore';
 import { useTheme } from '../theme/ThemeContext';
 import { ThemeColors } from '../theme/colors';
@@ -132,6 +133,7 @@ interface ClientItemProps {
   globalIndex: number;
   isAdmin: boolean;
   hasDebt: boolean;
+  creditTotal: number;
   hasPendingTransfer: boolean;
   hasRelationships: boolean;
   enCaminoMessage?: string;
@@ -159,6 +161,7 @@ const ClientItem = React.memo<ClientItemProps>(({
   globalIndex,
   isAdmin,
   hasDebt,
+  creditTotal,
   hasPendingTransfer,
   hasRelationships,
   enCaminoMessage,
@@ -209,6 +212,7 @@ const ClientItem = React.memo<ClientItemProps>(({
       index={globalIndex}
       isAdmin={isAdmin}
       hasDebt={hasDebt}
+      creditTotal={creditTotal}
       hasPendingTransfer={hasPendingTransfer}
       hasRelationships={hasRelationships}
       onMarkDone={handleMarkDone}
@@ -286,6 +290,9 @@ const HomeScreen = () => {
   const editDebt = useDebtsStore((s) => s.editDebt);
   const getClientDebtTotal = useDebtsStore((s) => s.getClientDebtTotal);
   const markAllDebtsPaid = useDebtsStore((s) => s.markAllDebtsPaid);
+  const credits = useCreditsStore((s) => s.credits);
+  const getClientCreditTotal = useCreditsStore((s) => s.getClientCreditTotal);
+  const applyCredit = useCreditsStore((s) => s.applyCredit);
   const transfers = useTransfersStore((s) => s.transfers);
   const hasPendingTransfer = useTransfersStore((s) => s.hasPendingTransfer);
   const addTransfer = useTransfersStore((s) => s.addTransfer);
@@ -1001,6 +1008,17 @@ const HomeScreen = () => {
     return map;
   }, [visibleClients, getClientDebtTotal]);
 
+  // Saldo a favor por tarjeta; solo entran los que tienen algo.
+  const creditMap = useMemo(() => {
+    const map: Record<string, number> = {};
+    if (credits.length === 0) return map;
+    visibleClients.forEach((c) => {
+      const total = getClientCreditTotal(c.id);
+      if (total > 0) map[c.id] = total;
+    });
+    return map;
+  }, [visibleClients, credits, getClientCreditTotal]);
+
   const transferMap = useMemo(() => {
     const map: Record<string, boolean> = {};
     visibleClients.forEach((c) => {
@@ -1051,6 +1069,11 @@ const HomeScreen = () => {
   const openClientFromTransfers = useCallback((client: Client) => {
     setShowTransfersSheet(false);
     setEditingClient(client);
+  }, []);
+  // Tocar a alguien con saldo a favor en Deudas abre su ventana de deuda.
+  const openClientFromDebts = useCallback((client: Client) => {
+    setShowDebtsSheet(false);
+    setDebtClient(client);
   }, []);
   const closeRelationshipsModal = useCallback(() => setRelationshipClient(null), []);
   const closeAlarmPicker = useCallback(() => setAlarmPromptClient(null), []);
@@ -1206,6 +1229,7 @@ const HomeScreen = () => {
           globalIndex={globalIndex}
           isAdmin={isAdmin}
           hasDebt={debtMap[client.id] ?? false}
+          creditTotal={creditMap[client.id] ?? 0}
           hasPendingTransfer={transferMap[client.id] ?? false}
           hasRelationships={relationshipMap[client.id] ?? false}
           enCaminoMessage={appSettings?.whatsappEnCamino}
@@ -1240,6 +1264,7 @@ const HomeScreen = () => {
       appSettings,
       globalPositionMap,
       debtMap,
+      creditMap,
       transferMap,
       relationshipMap,
       tomorrowDateKey,
@@ -1310,6 +1335,7 @@ const HomeScreen = () => {
                 globalIndex={globalPositionMap[client.id] ?? 0}
                 isAdmin={isAdmin}
                 hasDebt={debtMap[client.id] ?? false}
+                creditTotal={creditMap[client.id] ?? 0}
                 hasPendingTransfer={transferMap[client.id] ?? false}
                 hasRelationships={relationshipMap[client.id] ?? false}
                 enCaminoMessage={appSettings?.whatsappEnCamino}
@@ -1349,6 +1375,7 @@ const HomeScreen = () => {
       appSettings,
       globalPositionMap,
       debtMap,
+      creditMap,
       transferMap,
       relationshipMap,
       tomorrowDateKey,
@@ -1800,7 +1827,7 @@ const HomeScreen = () => {
           <Animated.FlatList
             ref={scrollRef}
             data={gridData}
-            extraData={`${debts.length}-${transfers.length}-${numColumns}`}
+            extraData={`${debts.length}-${credits.length}-${transfers.length}-${numColumns}`}
             keyExtractor={keyExtractor}
             renderItem={renderGridItem}
             style={{ flex: 1 }}
@@ -1828,7 +1855,7 @@ const HomeScreen = () => {
           <Animated.FlatList
             ref={scrollRef}
             data={flatListData}
-            extraData={`${debts.length}-${transfers.length}`}
+            extraData={`${debts.length}-${credits.length}-${transfers.length}`}
             keyExtractor={keyExtractor}
             renderItem={renderListItem}
             onScroll={Platform.OS === 'android' ? androidHeaderOnScroll : handleClientListScroll}
@@ -1900,6 +1927,8 @@ const HomeScreen = () => {
         onMarkPaid={markDebtPaid}
         onMarkAllPaid={markAllDebtsPaid}
         onEditDebt={editDebt}
+        credits={credits}
+        onApplyCredit={applyCredit}
       />
 
       {/* Note Modal */}
@@ -1935,6 +1964,8 @@ const HomeScreen = () => {
         onEditDebt={editDebt}
         onClose={closeDebtsSheet}
         onAddDebt={addDebt}
+        credits={credits}
+        onOpenClient={openClientFromDebts}
         reminderTemplate={appSettings?.whatsappRecordatorio}
         debtTemplate={appSettings?.whatsappDeuda}
         onTransferPayment={handleDebtsTransferPayment}

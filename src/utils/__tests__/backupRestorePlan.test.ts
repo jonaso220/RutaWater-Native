@@ -42,6 +42,34 @@ const applyMerged = (
 };
 
 describe('backup restore planning', () => {
+  test('restores credit movements once, linked to the restored client', () => {
+    const backup = validateBackup({
+      ...rawBackup(),
+      credits: [
+        { id: 'credit-1', clientId: 'client-a', amount: 1000, kind: 'deposit', entered: 1000 },
+        { id: 'credit-2', clientId: 'client-a', amount: -300, kind: 'use', entered: 380, debtAdded: 80 },
+      ],
+    });
+    const scope = { userId: 'owner', groupId: 'family' };
+    const clientId = deterministicRestoreDocumentId('clients', 'family', 'client-a');
+    const restoredId = deterministicRestoreDocumentId('client_credits', 'family', 'credit-1');
+    const credits = buildBackupRestorePlan({
+      backup, scope, currentClients: [], currentDebts: [], currentTransfers: [],
+      currentCredits: [{ id: restoredId, backupSourceId: 'credit-1', userId: 'other', groupId: 'family' }],
+    }).filter((operation) => operation.collection === 'client_credits');
+    expect(credits).toHaveLength(2);
+    // Ya restaurado: mismo documento, sin cambiarle a quién pertenece.
+    expect(credits[0].id).toBe(restoredId);
+    expect(credits[0].data.userId).toBeUndefined();
+    expect(credits[1]).toMatchObject({
+      id: deterministicRestoreDocumentId('client_credits', 'family', 'credit-2'),
+      data: {
+        clientId, customerId: clientId, amount: -300, kind: 'use', entered: 380, debtAdded: 80,
+        userId: 'owner', groupId: 'family', backupSourceId: 'credit-2',
+      },
+    });
+  });
+
   test('restores the delivery history once, mapped to the restored client', () => {
     const backup = validateBackup({
       ...rawBackup(),

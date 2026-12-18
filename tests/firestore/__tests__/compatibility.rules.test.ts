@@ -178,6 +178,34 @@ describeWithEmulator('1.48 to 1.49 compatibility Firestore rules', () => {
     await assertFails(leaver.doc('users/converter').update({ groupId: 'convert' }));
   });
 
+  test('credit movements stay inside their route and need a numeric amount', async () => {
+    const owner = testEnvironment.authenticatedContext('owner').firestore();
+    const legacy = testEnvironment.authenticatedContext('legacy').firestore();
+    const outsider = testEnvironment.authenticatedContext('outsider').firestore();
+    const movement = {
+      userId: 'owner', groupId: 'route', clientId: 'route-client', amount: 1000, kind: 'deposit',
+    };
+
+    await assertSucceeds(owner.doc('client_credits/one').set(movement));
+    await assertSucceeds(legacy.doc('client_credits/one').get());
+    await assertSucceeds(legacy.collection('client_credits').where('groupId', '==', 'route').get());
+    await assertSucceeds(legacy.doc('client_credits/one').update({ clientName: 'Cliente Uno' }));
+    await assertFails(legacy.doc('client_credits/one').update({ amount: 'mil' }));
+    await assertFails(legacy.doc('client_credits/one').update({ groupId: 'family' }));
+    await assertFails(outsider.doc('client_credits/one').get());
+    await assertFails(outsider.collection('client_credits').where('groupId', '==', 'route').get());
+    await assertFails(outsider.doc('client_credits/one').delete());
+    await assertFails(outsider.doc('client_credits/two').set({ ...movement, userId: 'outsider' }));
+    await assertFails(owner.doc('client_credits/text').set({ ...movement, amount: '1000' }));
+
+    // Descontar más que el saldo: el movimiento y la deuda nueva van juntos.
+    const batch = legacy.batch();
+    batch.set(legacy.doc('client_credits/use'), { ...movement, userId: 'legacy', amount: -1000, kind: 'use' });
+    batch.set(legacy.doc('debts/shortfall'), { userId: 'legacy', groupId: 'route', clientId: 'route-client', amount: 80 });
+    await assertSucceeds(batch.commit());
+    await assertSucceeds(legacy.doc('client_credits/one').delete());
+  });
+
   test('house photos stay inside their route and cannot be edited', async () => {
     const owner = testEnvironment.authenticatedContext('owner').firestore();
     const legacy = testEnvironment.authenticatedContext('legacy').firestore();

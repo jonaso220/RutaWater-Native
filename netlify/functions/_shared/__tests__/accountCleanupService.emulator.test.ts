@@ -43,6 +43,7 @@ describeWithEmulator('account cleanup service against Firestore emulator', () =>
       'transfers',
       'deliveries',
       'client_photos',
+      'client_credits',
       'settings',
       'aiUsage',
       'premiumOverrides',
@@ -518,6 +519,9 @@ describeWithEmulator('account cleanup service against Firestore emulator', () =>
       db.doc('client_photos/family-private').set({ groupId: 'solo-family', userId: 'owner', image: 'x' }),
       db.doc('client_photos/personal-private').set({ userId: 'owner', image: 'x' }),
       db.doc('client_photos/unrelated').set({ groupId: 'other-scope', userId: 'owner', image: 'x' }),
+      db.doc('client_credits/family-private').set({ groupId: 'solo-family', userId: 'owner', amount: 300 }),
+      db.doc('client_credits/personal-private').set({ userId: 'owner', amount: 300 }),
+      db.doc('client_credits/unrelated').set({ groupId: 'other-scope', userId: 'owner', amount: 300 }),
       db.doc('deliveries/unrelated_2026-10-28').set({ groupId: 'other-scope', userId: 'other' }),
       db.doc('clients/unrelated').set({ groupId: 'other-scope', userId: 'other' }),
       db.doc('settings/solo-family').set({ catalog: ['family'] }),
@@ -551,6 +555,8 @@ describeWithEmulator('account cleanup service against Firestore emulator', () =>
       'deliveries/personal-private_2026-10-28',
       'client_photos/family-private',
       'client_photos/personal-private',
+      'client_credits/family-private',
+      'client_credits/personal-private',
       'groups/solo-family',
       'groupCodes/SOLO23',
       'profiles/solo-profile',
@@ -567,6 +573,7 @@ describeWithEmulator('account cleanup service against Firestore emulator', () =>
     expect((await db.doc('clients/unrelated').get()).exists).toBe(true);
     expect((await db.doc('deliveries/unrelated_2026-10-28').get()).exists).toBe(true);
     expect((await db.doc('client_photos/unrelated').get()).exists).toBe(true);
+    expect((await db.doc('client_credits/unrelated').get()).exists).toBe(true);
   });
 
   test('persists deletion scopes monotonically until cleanup finishes', async () => {

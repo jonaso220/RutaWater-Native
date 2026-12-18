@@ -28,6 +28,7 @@ describeWithEmulator('authenticated join services against Firestore emulator', (
       'clients',
       'debts',
       'transfers',
+      'client_credits',
       'settings',
     ].map(clearCollection));
     await Promise.all([
@@ -127,6 +128,16 @@ describeWithEmulator('authenticated join services against Firestore emulator', (
       .toEqual(personalDocuments.transfer);
   });
 
+  test('refuses to hide a personal credit balance movement', async () => {
+    const credit = { userId: 'new-user', clientId: 'personal-client', amount: 300, kind: 'deposit' };
+    await db.doc('client_credits/personal-credit').set(credit);
+
+    await expect(joinGroupByCode({ db, uid: 'new-user', code: 'ABC234' }))
+      .resolves.toBe('has_personal_data');
+    expect((await db.doc('users/new-user').get()).data()?.groupId).toBeNull();
+    expect((await db.doc('client_credits/personal-credit').get()).data()).toEqual(credit);
+  });
+
   test('joins with personal settings and leaves them byte-for-byte intact', async () => {
     const settings = { catalog: [{ name: 'Bidon', price: 120 }], nested: { keep: true } };
     await db.doc('settings/new-user').set(settings);
@@ -163,6 +174,9 @@ describeWithEmulator('authenticated join services against Firestore emulator', (
       }),
       db.doc('transfers/scoped-transfer').set({
         userId: 'new-user', groupId: 'open-b', amount: 4,
+      }),
+      db.doc('client_credits/scoped-credit').set({
+        userId: 'new-user', groupId: 'open-b', amount: 300,
       }),
       db.doc('users/new-user').set({
         pendingGroupId: 'open-a',

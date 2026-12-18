@@ -101,7 +101,7 @@ export const dataScopeQuery = (
  * version-0 snapshot while the first canonical snapshot is still pending.
  */
 export const dataScopeCacheKey = (
-  collection: 'clients' | 'debts' | 'transfers',
+  collection: 'clients' | 'debts' | 'transfers' | 'client_credits',
   logicalScopeKey: string,
   scopeReadVersion: number,
 ) => [collection, logicalScopeKey, `scope-v${scopeReadVersion}`] as const;

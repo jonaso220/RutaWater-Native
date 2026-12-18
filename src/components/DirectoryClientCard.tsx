@@ -22,6 +22,7 @@ const ACTION_HIT_SLOP = { top: 3, bottom: 3, left: 3, right: 3 };
 interface Props {
   client: Client;
   debtTotal: number;
+  creditTotal?: number;
   showRecency: boolean;
   effectiveLastActivityDate: Date | null;
   isAdmin: boolean;
@@ -46,6 +47,7 @@ const getFreqStyle = (freq: string, themeColors: ThemeColors) => {
 const DirectoryClientCard = ({
   client: item,
   debtTotal,
+  creditTotal = 0,
   showRecency,
   effectiveLastActivityDate,
   isAdmin,
@@ -252,6 +254,17 @@ const DirectoryClientCard = ({
               accessibilityLabel={`${t('clientCard.manageDebt')}: ${item.name}. ${formatMoney(debtTotal)}`}
             >
               <Text style={styles.debtBadge}><Ionicons name="cash" size={12} /> {formatMoney(debtTotal)}</Text>
+            </TouchableOpacity>
+          )}
+          {creditTotal > 0 && (
+            <TouchableOpacity
+              onPress={() => onDebt(item)}
+              accessibilityRole="button"
+              accessibilityLabel={`${item.name}. ${t('credit.badge', { amount: formatMoney(creditTotal) })}`}
+            >
+              <Text style={styles.creditBadge}>
+                <Ionicons name="wallet-outline" size={12} /> {t('credit.badge', { amount: formatMoney(creditTotal) })}
+              </Text>
             </TouchableOpacity>
           )}
           {hasRelationships && (
@@ -549,6 +562,16 @@ const getStyles = (colors: ThemeColors, scale: number = 1) => {
     fontWeight: '700',
     color: colors.danger,
     backgroundColor: colors.dangerLight,
+    paddingHorizontal: s(8),
+    paddingVertical: s(3),
+    borderRadius: s(12),
+    overflow: 'hidden',
+  },
+  creditBadge: {
+    fontSize: s(10),
+    fontWeight: '700',
+    color: colors.successText,
+    backgroundColor: colors.successLighter,
     paddingHorizontal: s(8),
     paddingVertical: s(3),
     borderRadius: s(12),

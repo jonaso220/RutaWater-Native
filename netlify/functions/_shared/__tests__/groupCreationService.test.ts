@@ -29,6 +29,7 @@ class StatefulCreationOperations implements GroupCreationOperations {
     debts: [],
     transfers: [],
     client_photos: [],
+    client_credits: [],
   };
   personalSettings: Record<string, unknown> | undefined;
   groupSettings: Record<string, unknown> | undefined;
@@ -46,12 +47,14 @@ class StatefulCreationOperations implements GroupCreationOperations {
     debts: 0,
     transfers: 0,
     client_photos: 0,
+    client_credits: 0,
   };
   private readonly migrationCompleted: Record<GroupCreationCollection, boolean> = {
     clients: false,
     debts: false,
     transfers: false,
     client_photos: false,
+    client_credits: false,
   };
 
   async initialize(_identity: GroupCreationIdentity) {

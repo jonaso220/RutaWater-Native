@@ -858,6 +858,38 @@ export default {
     sendReminder: 'Send reminder',
   },
 
+  // Credit balance
+  credit: {
+    balance: 'Credit',
+    badge: 'Credit {{amount}}',
+    edit: 'Correct the credit balance',
+    settle: 'Use the credit to pay the debt',
+    history: 'History',
+    historyMore: 'Show {{count}} more',
+    historyLess: 'Show less',
+    historyDeposit: 'Left {{entered}}',
+    historyDepositDebt: 'Left {{entered}} · {{debt}} to debt',
+    historyUse: 'Discount',
+    historyUseDebt: 'Discount of {{entered}} · {{debt}} to debt',
+    historySettle: 'Paid debt with the credit',
+    historyAdjust: 'Corrected to {{entered}}',
+    modeUse: 'Discount',
+    modeDebt: 'Add debt',
+    modeDeposit: 'Left money',
+    use: 'Discount',
+    previewUseLeft: '{{amount}} of credit left.',
+    previewUseAll: 'The credit goes down to $0.',
+    previewUseShort: '{{used}} is discounted and {{debt}} stays as debt.',
+    previewDepositLeft: 'Ends with {{amount}} of credit.',
+    previewDepositPaysDebt: 'Pays the debt of {{paid}} and leaves {{amount}} of credit.',
+    previewDepositDebtLeft: 'Goes to the debt: still owes {{debt}}.',
+    previewDepositDebtPaid: 'Pays exactly the debt: ends at $0.',
+    sheetTitle: 'With credit',
+    sheetSummary_one: '{{count}} customer · {{amount}}',
+    sheetSummary_other: '{{count}} customers · {{amount}}',
+    usedForDebt: 'They have {{amount}} of credit: it is discounted from there.',
+  },
+
   // Payment dates (Deudas)
   paymentSchedule: {
     longDate: '{{weekday}}, {{month}} {{day}}',

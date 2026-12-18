@@ -1,7 +1,9 @@
-import React, { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import type { Client } from '../types';
 import { useAuthContext } from '../context/AuthContext';
 import { useClients } from '../hooks/useClients';
 import { useDebts } from '../hooks/useDebts';
+import { useCredits } from '../hooks/useCredits';
 import { useTransfers } from '../hooks/useTransfers';
 import { useDailyLoads } from '../hooks/useDailyLoads';
 import { useSubscription } from '../hooks/useSubscription';
@@ -13,6 +15,7 @@ import { ALL_DAYS } from '../constants/products';
 import { FREE_CLIENT_LIMIT } from '../constants/subscription';
 import { useClientsStore } from './clientsStore';
 import { useDebtsStore } from './debtsStore';
+import { useCreditsStore } from './creditsStore';
 import { useTransfersStore } from './transfersStore';
 import { useDailyLoadsStore } from './dailyLoadsStore';
 import { useSubscriptionStore } from './subscriptionStore';
@@ -136,17 +139,50 @@ export const StoreSync: React.FC<{ children: React.ReactNode }> = ({ children })
     scopeReadVersion,
   });
 
+
+  // --- Saldo a favor ---
+  const creditsHook = useCredits({
+    userId,
+    groupId: effectiveGroupId,
+    identityIndex: clientStableIdIndex,
+    scopeReadVersion,
+    getClientDebts: debtsHook.getClientDebts,
+  });
+
+  useLayoutEffect(() => {
+    useCreditsStore.setState({
+      credits: creditsHook.credits,
+      getClientCredits: creditsHook.getClientCredits,
+      getClientCreditTotal: creditsHook.getClientCreditTotal,
+      applyCredit: creditsHook.applyCredit,
+    });
+  }, [creditsHook.credits, creditsHook.getClientCredits, creditsHook.getClientCreditTotal, creditsHook.applyCredit]);
+
+  // Un cliente no queda con deuda y saldo a favor a la vez: lo que se anota
+  // como deuda sale primero del saldo, y solo lo que falta queda de deuda.
+  const creditTotalRef = useRef(creditsHook.getClientCreditTotal);
+  creditTotalRef.current = creditsHook.getClientCreditTotal;
+  const { addDebt: addPlainDebt } = debtsHook;
+  const { applyCredit } = creditsHook;
+  const addDebt = useCallback(async (client: Client, amount: number): Promise<void> => {
+    if (amount > 0 && creditTotalRef.current(client.id) > 0) {
+      await applyCredit(client, { type: 'use', amount });
+      return;
+    }
+    await addPlainDebt(client, amount);
+  }, [addPlainDebt, applyCredit]);
+
   useLayoutEffect(() => {
     useDebtsStore.setState({
       debts: debtsHook.debts,
       getClientDebts: debtsHook.getClientDebts,
       getClientDebtTotal: debtsHook.getClientDebtTotal,
-      addDebt: debtsHook.addDebt,
+      addDebt,
       markDebtPaid: debtsHook.markDebtPaid,
       editDebt: debtsHook.editDebt,
       markAllDebtsPaid: debtsHook.markAllDebtsPaid,
     });
-  }, [debtsHook.debts, debtsHook.getClientDebts, debtsHook.getClientDebtTotal, debtsHook.addDebt, debtsHook.markDebtPaid, debtsHook.editDebt, debtsHook.markAllDebtsPaid]);
+  }, [debtsHook.debts, debtsHook.getClientDebts, debtsHook.getClientDebtTotal, addDebt, debtsHook.markDebtPaid, debtsHook.editDebt, debtsHook.markAllDebtsPaid]);
 
   // --- Transfers ---
   const transfersHook = useTransfers({
@@ -227,6 +263,7 @@ export const StoreSync: React.FC<{ children: React.ReactNode }> = ({ children })
     return () => {
       useClientsStore.setState(useClientsStore.getInitialState());
       useDebtsStore.setState(useDebtsStore.getInitialState());
+      useCreditsStore.setState(useCreditsStore.getInitialState());
       useTransfersStore.setState(useTransfersStore.getInitialState());
       useDailyLoadsStore.setState(useDailyLoadsStore.getInitialState());
       useSubscriptionStore.setState(useSubscriptionStore.getInitialState());

@@ -20,6 +20,7 @@ import { useAuthContext } from '../context/AuthContext';
 import { useClientsStore } from '../stores/clientsStore';
 import { useProfileStore } from '../stores/profileStore';
 import { useDebtsStore } from '../stores/debtsStore';
+import { useCreditsStore } from '../stores/creditsStore';
 import { useNavigation, useFocusEffect, useScrollToTop, useIsFocused } from '@react-navigation/native';
 import { FREE_CLIENT_LIMIT } from '../constants/subscription';
 import ScheduleModal from '../components/ScheduleModal';
@@ -70,6 +71,9 @@ const DirectoryScreen = () => {
   const markAllDebtsPaid = useDebtsStore((s) => s.markAllDebtsPaid);
   const editDebt = useDebtsStore((s) => s.editDebt);
   const getClientDebtTotal = useDebtsStore((s) => s.getClientDebtTotal);
+  const credits = useCreditsStore((s) => s.credits);
+  const getClientCreditTotal = useCreditsStore((s) => s.getClientCreditTotal);
+  const applyCredit = useCreditsStore((s) => s.applyCredit);
   const scrollRef = useRef<any>(null);
   useScrollToTop(scrollRef);
   // While the Directory tab is in the background, freeze its derived list so a
@@ -270,6 +274,7 @@ const DirectoryScreen = () => {
     <DirectoryClientCard
       client={item}
       debtTotal={getClientDebtTotal(item.id)}
+      creditTotal={getClientCreditTotal(item.id)}
       showRecency={isRecurrenciaMode}
       effectiveLastActivityDate={effectiveRecencyById.get(item.id) || null}
       isAdmin={canManage}
@@ -278,7 +283,7 @@ const DirectoryScreen = () => {
       onRelationship={setRelationshipClient}
       onEdit={setEditClient}
     />
-  ), [canManage, isRecurrenciaMode, effectiveRecencyById, getClientDebtTotal]);
+  ), [canManage, isRecurrenciaMode, effectiveRecencyById, getClientDebtTotal, getClientCreditTotal]);
 
   // FlashList v2 can stall on grow transitions (empty→populated), painting
   // nothing until the user scrolls. We remount on tab focus, filter change,
@@ -452,6 +457,8 @@ const DirectoryScreen = () => {
         onMarkPaid={markDebtPaid}
         onMarkAllPaid={markAllDebtsPaid}
         onEditDebt={editDebt}
+        credits={credits}
+        onApplyCredit={applyCredit}
         debtTemplate={whatsAppTemplates?.whatsappDeuda}
         reminderTemplate={whatsAppTemplates?.whatsappRecordatorio}
       />

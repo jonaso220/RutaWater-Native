@@ -75,7 +75,7 @@ const tools = (await client.listTools()).tools.map((tool) => tool.name).sort();
 assert.deepEqual(tools, [
   'abrir_whatsapp', 'actualizar_nota', 'adelantar_visita', 'agenda_del_dia', 'agendar_fijo', 'agendar_una_vez', 'agregar_telefono', 'agregar_ubicacion', 'anotar_deuda', 'avisar_jonathan', 'borrar_nota_del_dia', 'buscar_clientes', 'cambiar_dias', 'cambiar_direccion', 'cambiar_fecha', 'cambiar_frecuencia', 'cambiar_nombre',
   'cambiar_avisos', 'cambiar_posicion', 'cerrar_tarea', 'chats_sin_ficha', 'clientes_sin_comprar', 'consultar_jonathan', 'corregir_deuda', 'crear_cliente', 'crear_nota_del_dia', 'deshacer_fusion', 'deshacer_listo', 'editar_nota_del_dia', 'entregas_del_periodo', 'enviar_comprobante_aquapura', 'estimar_hora', 'excluir_chat', 'fijar_dias_de_pago', 'fijar_facturacion', 'fijar_parentesco', 'fijar_productos', 'fusionar_duplicados', 'guardar_contacto', 'historia_cliente', 'leer_chat_whatsapp', 'leer_respuestas_jonathan', 'leer_whatsapp', 'listar_deudas', 'listar_repartos', 'mandar_avisos', 'mandar_mensaje', 'marcar_favorito', 'marcar_inactivo', 'marcar_listo', 'marcar_respuesta_aplicada',
-  'lista_avisos', 'marcar_revisar_transferencia', 'marcar_whatsapp_atendido', 'pasada_programada', 'pasar_deuda', 'pasar_dia', 'comunicado_general', 'pedir_a_claude', 'programar_tarea', 'quitar_de_la_lista', 'quitar_telefono', 'registrar_pago', 'responder_whatsapp', 'revisar_correos', 'sugerir_posicion', 'transcribir_audio', 'transcribir_whatsapp', 'ver_archivo_jonathan', 'ver_archivo_whatsapp', 'ver_cliente', 'ver_link_acrobat', 'ver_link_maps', 'ver_productos', 'ver_tareas_programadas',
+  'lista_avisos', 'marcar_revisar_transferencia', 'marcar_whatsapp_atendido', 'pasada_programada', 'pasar_deuda', 'pasar_dia', 'agregar_saldo_a_favor', 'descontar_saldo_a_favor', 'corregir_saldo_a_favor', 'listar_saldos_a_favor', 'comunicado_general', 'pedir_a_claude', 'programar_tarea', 'quitar_de_la_lista', 'quitar_telefono', 'registrar_pago', 'responder_whatsapp', 'revisar_correos', 'sugerir_posicion', 'transcribir_audio', 'transcribir_whatsapp', 'ver_archivo_jonathan', 'ver_archivo_whatsapp', 'ver_cliente', 'ver_link_acrobat', 'ver_link_maps', 'ver_productos', 'ver_tareas_programadas',
 ].sort());
 
 // Las dos herramientas de «todo el día», en vista previa: no escriben ni mandan nada.
@@ -135,6 +135,23 @@ assert.equal(repeated.isError, true);
 const after = await call('ver_cliente', { cliente_id: 'c1' });
 assert.equal(after.transferencia_pendiente, true);
 assert.equal(after.deuda_total, 300);
+
+// Saldo a favor: dejó 300, se le descuenta un bidón de 380 y los 80 que faltan quedan como deuda.
+assert.equal(after.saldo_a_favor, 0);
+const left = await call('agregar_saldo_a_favor', { cliente_id: 'c2', monto: 300, saldo_esperado: 0 });
+assert.deepEqual(left.despues, { saldo_a_favor: 300, deuda_total: 0 });
+const used = await call('descontar_saldo_a_favor', { cliente_id: 'c2', monto: 380, saldo_esperado: 300 });
+assert.deepEqual([used.despues, used.deuda_anotada], [{ saldo_a_favor: 0, deuda_total: 80 }, 80]);
+const usedTwice = await client.callTool({ name: 'descontar_saldo_a_favor', arguments: { cliente_id: 'c2', monto: 380, saldo_esperado: 300 } });
+assert.equal(usedTwice.isError, true);
+assert.equal((await call('corregir_saldo_a_favor', { cliente_id: 'c2', saldo_nuevo: 50, saldo_esperado: 0 })).despues.saldo_a_favor, 50);
+await new Promise((resolve) => setTimeout(resolve, 300));
+const withCredit = await call('ver_cliente', { cliente_id: 'c2' });
+assert.deepEqual([withCredit.saldo_a_favor, withCredit.deuda_total], [50, 80]);
+assert.deepEqual(withCredit.movimientos_saldo.map((m) => [m.tipo, m.monto]), [['corrección', 50], ['descuento', -300], ['dejó', 300]]);
+assert.deepEqual((await call('listar_saldos_a_favor', {})).clientes.map(({ cliente_id, saldo_a_favor, reparto }) => ({ cliente_id, saldo_a_favor, reparto })), [{ cliente_id: 'c2', saldo_a_favor: 50, reparto: withCredit.reparto }]);
+const surplus = await call('registrar_pago', { cliente_id: 'c2', monto: 100, deuda_esperada: 80, dejar_a_favor: true });
+assert.deepEqual([surplus.sobrante, surplus.a_favor, surplus.saldo_a_favor], [20, 20, 70]);
 
 const done = await call('marcar_listo', { cliente_id: 'c1', fecha: tomorrow });
 assert.equal(done.antes.visita, tomorrow);
@@ -218,7 +235,8 @@ assert.equal((await call('borrar_nota_del_dia', { nota_id: note.cliente_id })).a
 
 const audit = fs.readFileSync(auditPath, 'utf8').trim().split('\n').map((line) => JSON.parse(line).tool);
 assert.deepEqual(audit, [
-  'fijar_productos', 'marcar_favorito', 'actualizar_nota', 'fijar_facturacion', 'agregar_telefono', 'cambiar_direccion', 'fijar_dias_de_pago', 'marcar_revisar_transferencia', 'registrar_pago', 'marcar_listo',
+  'fijar_productos', 'marcar_favorito', 'actualizar_nota', 'fijar_facturacion', 'agregar_telefono', 'cambiar_direccion', 'fijar_dias_de_pago', 'marcar_revisar_transferencia', 'registrar_pago',
+  'agregar_saldo_a_favor', 'descontar_saldo_a_favor', 'corregir_saldo_a_favor', 'registrar_pago', 'marcar_listo',
   'agendar_una_vez', 'deshacer_listo', 'cambiar_posicion', 'crear_nota_del_dia', 'editar_nota_del_dia', 'cambiar_posicion', 'borrar_nota_del_dia',
 ]);
 

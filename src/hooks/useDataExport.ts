@@ -3,6 +3,7 @@ import { reportError } from '../lib/crashReporting';
 import { useTranslation } from 'react-i18next';
 import { useClientsStore } from '../stores/clientsStore';
 import { useDebtsStore } from '../stores/debtsStore';
+import { useCreditsStore } from '../stores/creditsStore';
 import { useTransfersStore } from '../stores/transfersStore';
 import { useProductCatalogStore } from '../stores/productCatalogStore';
 import { FREQUENCY_LABELS, Frequency } from '../constants/products';
@@ -48,6 +49,7 @@ export const useDataExport = (user: ExportUser) => {
   const readExportData = () => ({
     clients: useClientsStore.getState().clients,
     debts: useDebtsStore.getState().debts,
+    credits: useCreditsStore.getState().credits,
     transfers: useTransfersStore.getState().transfers,
     getClientDebtTotal: useDebtsStore.getState().getClientDebtTotal,
   });
@@ -112,7 +114,7 @@ export const useDataExport = (user: ExportUser) => {
 
   const handleExportJSON = async () => {
     try {
-      const { clients, debts, transfers, getClientDebtTotal } = readExportData();
+      const { clients, debts, credits, transfers, getClientDebtTotal } = readExportData();
       const allClients = clients.filter((c) => c.name);
       if (allClients.length === 0 && debts.length === 0 && transfers.length === 0) {
         Alert.alert(t('settings.noDataCSV'), t('settings.noDataToExport'));
@@ -124,7 +126,7 @@ export const useDataExport = (user: ExportUser) => {
         'deliveries', user.uid, user.groupId, user.scopeReadVersion ?? 0,
       ) as Array<Record<string, any>>;
       const backup = {
-        schemaVersion: 8,
+        schemaVersion: 9,
         exportDate: toLocalDateString(new Date()),
         exportedBy: user.email || user.uid,
         profileName: user.profileName || '',
@@ -175,6 +177,15 @@ export const useDataExport = (user: ExportUser) => {
           ...(typeof t.amount === 'number' && t.amount > 0 ? { amount: t.amount } : {}),
           ...(t.account ? { account: t.account } : {}),
           createdAt: parseDate(t.createdAt)?.toISOString() || '',
+        })),
+        credits: credits.map((c) => ({
+          id: c.id, clientId: c.clientId, clientName: c.clientName || '',
+          customerId: getRelatedRecordStableClientId(c, identityIndex),
+          clientAddress: c.clientAddress || '', amount: c.amount || 0, kind: c.kind,
+          ...(typeof c.entered === 'number' ? { entered: c.entered } : {}),
+          ...(c.debtPaid ? { debtPaid: c.debtPaid } : {}),
+          ...(c.debtAdded ? { debtAdded: c.debtAdded } : {}),
+          createdAt: parseDate(c.createdAt)?.toISOString() || '',
         })),
         deliveries: deliveries.map((d) => ({
           clientId: d.clientId, customerId: d.customerId || d.clientId,

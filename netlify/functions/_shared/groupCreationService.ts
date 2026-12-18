@@ -9,7 +9,9 @@ import {
 } from 'firebase-admin/firestore';
 import { sharedDataScopeKey } from '../../../src/utils/dataScope';
 
-export const GROUP_CREATION_COLLECTIONS = ['clients', 'debts', 'transfers', 'client_photos'] as const;
+export const GROUP_CREATION_COLLECTIONS = [
+  'clients', 'debts', 'transfers', 'client_photos', 'client_credits',
+] as const;
 export const GROUP_CREATION_BATCH_SIZE = 450;
 // Firebase's no-cost daily write allowance is 20k. Keep at least half for the
 // app's normal operation and for migration metadata/settings writes.

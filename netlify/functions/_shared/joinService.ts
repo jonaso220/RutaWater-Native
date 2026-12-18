@@ -41,15 +41,18 @@ const isPersonalBusinessDocument = (data: DocumentData): boolean =>
   asNonEmptyString(data.groupId) === null;
 
 const hasPersonalGroupJoinData = async (db: Firestore, uid: string): Promise<boolean> => {
-  const [clients, debts, transfers] = await Promise.all([
+  // client_credits: credit balance movements, added 18/12/2026.
+  const [clients, debts, transfers, credits] = await Promise.all([
     db.collection('clients').where('userId', '==', uid).get(),
     db.collection('debts').where('userId', '==', uid).get(),
     db.collection('transfers').where('userId', '==', uid).get(),
+    db.collection('client_credits').where('userId', '==', uid).get(),
   ]);
 
   return clients.docs.some((doc) => isPersonalBusinessDocument(doc.data()))
     || debts.docs.some((doc) => isPersonalBusinessDocument(doc.data()))
-    || transfers.docs.some((doc) => isPersonalBusinessDocument(doc.data()));
+    || transfers.docs.some((doc) => isPersonalBusinessDocument(doc.data()))
+    || credits.docs.some((doc) => isPersonalBusinessDocument(doc.data()));
 };
 
 const clearGroupJoinReservation = async (

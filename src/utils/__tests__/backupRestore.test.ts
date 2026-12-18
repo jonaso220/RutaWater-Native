@@ -29,6 +29,25 @@ const validBackup = {
 };
 
 describe('backup validation', () => {
+  test('keeps credit movements and rejects malformed ones', () => {
+    const backup = validateBackup({
+      ...validBackup,
+      credits: [
+        { id: 'credit-1', clientId: 'client-1', amount: 1000, kind: 'deposit', entered: 1000, debtPaid: 0 },
+        { id: 'credit-2', clientId: 'client-1', amount: -620, kind: 'adjust', entered: 0 },
+      ],
+    });
+    expect(backup.credits).toEqual([
+      expect.objectContaining({ id: 'credit-1', amount: 1000, kind: 'deposit', entered: 1000 }),
+      expect.objectContaining({ id: 'credit-2', amount: -620, kind: 'adjust', entered: 0 }),
+    ]);
+    expect(backup.credits[0]).not.toHaveProperty('debtPaid');
+    expect(validateBackup(validBackup).credits).toEqual([]);
+    const withCredit = (credit: object) => () => validateBackup({ ...validBackup, credits: [credit] });
+    expect(withCredit({ id: 'c', clientId: 'client-1', amount: 0, kind: 'use' })).toThrow('INVALID_CREDIT_0');
+    expect(withCredit({ id: 'c', clientId: 'client-1', amount: 5, kind: 'gift' })).toThrow('INVALID_CREDIT_0');
+  });
+
   test('accepts and sanitizes an exported RutaWater backup', () => {
     const backup = validateBackup(validBackup);
 

@@ -9,12 +9,14 @@ import {
   StyleSheet,
   Alert,
   Linking,
+  Keyboard,
   KeyboardAvoidingView,
   Platform,
+  StatusBar,
   useWindowDimensions,
 } from 'react-native';
 import ModalOverlay from './ModalOverlay';
-import { Client, Debt } from '../types';
+import { Client, CreditMovement, Debt } from '../types';
 import { normalizePhone, getModalWidth, parseMoneyInput } from '../utils/helpers';
 import {
   buildClientIdentityIndex,
@@ -27,6 +29,8 @@ import { useTheme } from '../theme/ThemeContext';
 import { ThemeColors } from '../theme/colors';
 import { useLayout } from '../hooks/useLayout';
 import { useValueWhileVisible } from '../hooks/useValueWhileVisible';
+import { CreditAction, planCreditAction } from '../hooks/useCredits';
+import { CreditPlan, creditBalance } from '../utils/creditMath';
 
 interface DebtModalProps {
   visible: boolean;
@@ -42,7 +46,12 @@ interface DebtModalProps {
   onMarkPaid: (debt: Debt) => Promise<void>;
   onMarkAllPaid: (clientId: string, debtIds: string[]) => Promise<void>;
   onEditDebt: (debtId: string, newAmount: number) => Promise<void>;
+  // Saldo a favor: movimientos del reparto y la acción que los guarda.
+  credits?: CreditMovement[];
+  onApplyCredit?: (client: Client, action: CreditAction) => Promise<CreditPlan | null>;
 }
+
+const HISTORY_PREVIEW = 5;
 
 const DebtModal: React.FC<DebtModalProps> = ({
   visible,
@@ -56,6 +65,8 @@ const DebtModal: React.FC<DebtModalProps> = ({
   onMarkPaid,
   onMarkAllPaid,
   onEditDebt,
+  credits,
+  onApplyCredit,
 }) => {
   const { colors } = useTheme();
   const { t } = useTranslation();
@@ -72,6 +83,11 @@ const DebtModal: React.FC<DebtModalProps> = ({
   const [editAmount, setEditAmount] = useState('');
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
+  // Pie: anotar deuda / descontar del saldo, o «dejó plata».
+  const [depositMode, setDepositMode] = useState(false);
+  const [editingCredit, setEditingCredit] = useState(false);
+  const [creditEditAmount, setCreditEditAmount] = useState('');
+  const [showAllHistory, setShowAllHistory] = useState(false);
 
   // The modal stays mounted with client=null between opens; reset the form
   // whenever the target client changes so an amount typed for client A can't
@@ -80,8 +96,26 @@ const DebtModal: React.FC<DebtModalProps> = ({
     setNewAmount('');
     setEditingDebt(null);
     setEditAmount('');
+    setDepositMode(false);
+    setEditingCredit(false);
+    setCreditEditAmount('');
+    setShowAllHistory(false);
     savingRef.current = false;
   }, [client?.id]);
+
+  // En Android la ventana se dibuja debajo del encabezado y
+  // KeyboardAvoidingView hace la cuenta como si empezara arriba de todo: sin
+  // este corrimiento, el pie queda detrás del teclado cuando el contenido crece.
+  const overlayRef = useRef<View>(null);
+  const [overlayTop, setOverlayTop] = useState(0);
+  const measureOverlayTop = () => {
+    if (Platform.OS !== 'android') return;
+    overlayRef.current?.measureInWindow((_x, y) => {
+      // measureInWindow no cuenta la barra de estado; el teclado sí.
+      const top = y + (StatusBar.currentHeight || 0);
+      if (Number.isFinite(top) && top >= 0) setOverlayTop((current) => (Math.abs(current - top) < 1 ? current : top));
+    });
+  };
 
   // Don't rebuild the identity index on every snapshot while closed.
   const visibleAllClients = useValueWhileVisible(allClients, visible);
@@ -101,9 +135,96 @@ const DebtModal: React.FC<DebtModalProps> = ({
   );
   const total = clientDebts.reduce((sum, d) => sum + (Number(d.amount) || 0), 0);
 
+  const clientCredits = onApplyCredit
+    ? (credits || []).filter((movement) => relatedRecordBelongsToClient(movement, client, identityIndex))
+    : [];
+  const credit = creditBalance(clientCredits);
+  // Con saldo, lo que se le deja sale de ahí; sin saldo, es una deuda.
+  const footerMode: 'debt' | 'use' | 'deposit' = !onApplyCredit
+    ? 'debt'
+    : depositMode ? 'deposit' : credit > 0 ? 'use' : 'debt';
+  const typedAmount = parseMoneyInput(newAmount);
+  const footerPlan = footerMode !== 'debt' && typedAmount > 0
+    ? planCreditAction({ type: footerMode, amount: typedAmount }, clientCredits, clientDebts)
+    : null;
+
+  const footerPreview = (): string => {
+    if (!footerPlan) return '';
+    if (footerMode === 'use') {
+      if (footerPlan.newDebtAmount > 0) {
+        return t('credit.previewUseShort', {
+          used: formatMoney(credit),
+          debt: formatMoney(footerPlan.newDebtAmount),
+        });
+      }
+      return footerPlan.balanceAfter > 0
+        ? t('credit.previewUseLeft', { amount: formatMoney(footerPlan.balanceAfter) })
+        : t('credit.previewUseAll');
+    }
+    const paid = total - footerPlan.debtAfter;
+    if (!footerPlan.movement) {
+      return footerPlan.debtAfter > 0
+        ? t('credit.previewDepositDebtLeft', { debt: formatMoney(footerPlan.debtAfter) })
+        : t('credit.previewDepositDebtPaid');
+    }
+    return paid > 0
+      ? t('credit.previewDepositPaysDebt', {
+        paid: formatMoney(paid),
+        amount: formatMoney(footerPlan.balanceAfter),
+      })
+      : t('credit.previewDepositLeft', { amount: formatMoney(footerPlan.balanceAfter) });
+  };
+
+  const runCredit = async (action: CreditAction): Promise<boolean> => {
+    if (!onApplyCredit || savingRef.current) return false;
+    savingRef.current = true;
+    setSaving(true);
+    try {
+      return (await onApplyCredit(client, action)) !== null;
+    } catch {
+      Alert.alert(t('error'), t('debtsSheet.operationError'));
+      return false;
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
+    }
+  };
+
+  const handleSaveCreditEdit = async () => {
+    const amount = parseMoneyInput(creditEditAmount);
+    if (!Number.isFinite(amount) || amount < 0) return;
+    if (await runCredit({ type: 'adjust', amount })) {
+      setEditingCredit(false);
+      setCreditEditAmount('');
+    }
+  };
+
+  const describeMovement = (movement: CreditMovement): string => {
+    const entered = formatMoney(movement.entered ?? Math.abs(movement.amount));
+    if (movement.kind === 'deposit') {
+      return movement.debtPaid
+        ? t('credit.historyDepositDebt', { entered, debt: formatMoney(movement.debtPaid) })
+        : t('credit.historyDeposit', { entered });
+    }
+    if (movement.kind === 'adjust') return t('credit.historyAdjust', { entered });
+    if (movement.debtPaid) return t('credit.historySettle');
+    return movement.debtAdded
+      ? t('credit.historyUseDebt', { entered, debt: formatMoney(movement.debtAdded) })
+      : t('credit.historyUse');
+  };
+
   const handleAdd = async () => {
     const amount = parseMoneyInput(newAmount);
     if (!amount || amount <= 0 || savingRef.current) return;
+    if (footerMode !== 'debt') {
+      if (await runCredit({ type: footerMode, amount })) {
+        setNewAmount('');
+        setDepositMode(false);
+        // El saldo y el historial aparecen arriba: sin teclado se ven enteros.
+        Keyboard.dismiss();
+      }
+      return;
+    }
     savingRef.current = true;
     setSaving(true);
     try {
@@ -216,8 +337,10 @@ const DebtModal: React.FC<DebtModalProps> = ({
 
   return (
     <ModalOverlay visible={visible} onClose={requestClose} animationType="slide">
+      <View ref={overlayRef} onLayout={measureOverlayTop} style={styles.overlayHost} collapsable={false}>
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        keyboardVerticalOffset={Platform.OS === 'android' ? overlayTop : 0}
         style={styles.overlay}
       >
         <View style={styles.modal}>
@@ -232,6 +355,11 @@ const DebtModal: React.FC<DebtModalProps> = ({
                   {t('total')}: {formatMoney(total)}
                 </Text>
               )}
+              {credit > 0 && (
+                <Text style={[styles.totalText, styles.creditTotalText]}>
+                  {t('credit.balance')}: {formatMoney(credit)}
+                </Text>
+              )}
             </View>
             <TouchableOpacity onPress={requestClose} style={styles.closeBtn} disabled={saving}>
               <Ionicons name="close" size={18} color={colors.textMuted} />
@@ -239,6 +367,91 @@ const DebtModal: React.FC<DebtModalProps> = ({
           </View>
 
           <ScrollView style={styles.body} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+            {/* Saldo a favor y su historial */}
+            {clientCredits.length > 0 && (
+              <View style={styles.creditCard}>
+                {editingCredit ? (
+                  <View style={styles.editRow}>
+                    <TextInput
+                      style={styles.editInput}
+                      value={creditEditAmount}
+                      onChangeText={setCreditEditAmount}
+                      keyboardType="numeric"
+                      placeholder={t('credit.balance')}
+                      placeholderTextColor={colors.textHint}
+                      autoFocus
+                    />
+                    <TouchableOpacity
+                      onPress={handleSaveCreditEdit}
+                      style={[styles.saveEditBtn, saving && { opacity: 0.6 }]}
+                      disabled={saving}
+                    >
+                      <Text style={styles.saveEditText}>OK</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      onPress={() => {
+                        setEditingCredit(false);
+                        setCreditEditAmount('');
+                      }}
+                      style={styles.cancelEditBtn}
+                    >
+                      <Text style={styles.cancelEditText}>X</Text>
+                    </TouchableOpacity>
+                  </View>
+                ) : (
+                  <View style={styles.debtRow}>
+                    <View>
+                      <Text style={styles.creditLabel}>{t('credit.balance')}</Text>
+                      <Text style={styles.creditAmount}>{formatMoney(credit)}</Text>
+                    </View>
+                    <TouchableOpacity
+                      onPress={() => {
+                        setEditingCredit(true);
+                        setCreditEditAmount(String(credit || ''));
+                      }}
+                      style={styles.debtActionBtn}
+                      accessibilityRole="button"
+                      accessibilityLabel={t('credit.edit')}
+                    >
+                      <Ionicons name="pencil" size={16} color={colors.textMuted} />
+                    </TouchableOpacity>
+                  </View>
+                )}
+
+                {credit > 0 && total > 0 && !editingCredit && (
+                  <TouchableOpacity
+                    onPress={() => runCredit({ type: 'settle' })}
+                    style={[styles.settleBtn, saving && { opacity: 0.6 }]}
+                    disabled={saving}
+                  >
+                    <Text style={styles.settleBtnText}>{t('credit.settle')}</Text>
+                  </TouchableOpacity>
+                )}
+
+                <Text style={styles.historyTitle}>{t('credit.history')}</Text>
+                {(showAllHistory ? clientCredits : clientCredits.slice(0, HISTORY_PREVIEW)).map((movement) => (
+                  <View key={movement.id} style={styles.historyRow}>
+                    <View style={styles.historyInfo}>
+                      <Text style={styles.historyText}>{describeMovement(movement)}</Text>
+                      <Text style={styles.debtDate}>{formatShortDate(movement.createdAt)}</Text>
+                    </View>
+                    <Text style={[styles.historyAmount, movement.amount < 0 && styles.historyAmountOut]}>
+                      {movement.amount < 0 ? '−' : '+'}{formatMoney(Math.abs(movement.amount))}
+                    </Text>
+                  </View>
+                ))}
+                {clientCredits.length > HISTORY_PREVIEW && (
+                  <TouchableOpacity onPress={() => setShowAllHistory((value) => !value)} style={styles.historyMoreBtn}>
+                    <Text style={styles.historyMoreText}>
+                      {showAllHistory
+                        ? t('credit.historyLess')
+                        : t('credit.historyMore', { count: clientCredits.length - HISTORY_PREVIEW })}
+                    </Text>
+                  </TouchableOpacity>
+                )}
+              </View>
+            )}
+
             {/* Existing debts */}
             {clientDebts.length > 0 ? (
               clientDebts.map((debt) => (
@@ -303,7 +516,7 @@ const DebtModal: React.FC<DebtModalProps> = ({
                   )}
                 </View>
               ))
-            ) : (
+            ) : clientCredits.length > 0 ? null : (
               <View style={styles.emptyState}>
                 <Ionicons name="cash-outline" size={40} color={colors.textHint} style={{ marginBottom: 8 }} />
                 <Text style={styles.emptyText}>{t('debtModal.noDebts')}</Text>
@@ -348,6 +561,32 @@ const DebtModal: React.FC<DebtModalProps> = ({
 
           {/* Add new debt */}
           <View style={styles.footer}>
+            {onApplyCredit && (
+              <View style={styles.modeRow}>
+                <TouchableOpacity
+                  onPress={() => setDepositMode(false)}
+                  style={[styles.modeChip, !depositMode && styles.modeChipActive]}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: !depositMode }}
+                >
+                  <Text style={[styles.modeChipText, !depositMode && styles.modeChipTextActive]}>
+                    {credit > 0 ? t('credit.modeUse') : t('credit.modeDebt')}
+                  </Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={() => setDepositMode(true)}
+                  style={[styles.modeChip, depositMode && styles.modeChipActive]}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: depositMode }}
+                >
+                  <Text style={[styles.modeChipText, depositMode && styles.modeChipTextActive]}>
+                    {t('credit.modeDeposit')}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            )}
+            {/* Arriba del monto: debajo, el teclado de Android lo tapa. */}
+            {footerPlan ? <Text style={styles.previewText}>{footerPreview()}</Text> : null}
             <View style={styles.addRow}>
               <Text style={styles.currencySign}>$</Text>
               <TextInput
@@ -362,16 +601,21 @@ const DebtModal: React.FC<DebtModalProps> = ({
                 onPress={handleAdd}
                 style={[
                   styles.addBtn,
+                  footerMode === 'deposit' && styles.addBtnDeposit,
+                  footerMode === 'use' && styles.addBtnUse,
                   (!newAmount || saving) && styles.addBtnDisabled,
                 ]}
                 disabled={!newAmount || saving}
               >
-                <Text style={styles.addBtnText}>{t('add')}</Text>
+                <Text style={styles.addBtnText}>
+                  {footerMode === 'use' ? t('credit.use') : t('add')}
+                </Text>
               </TouchableOpacity>
             </View>
           </View>
         </View>
       </KeyboardAvoidingView>
+      </View>
     </ModalOverlay>
   );
 };
@@ -379,6 +623,9 @@ const DebtModal: React.FC<DebtModalProps> = ({
 const getStyles = (colors: ThemeColors, isTablet: boolean, modalWidth?: number, scale: number = 1) => {
   const s = (v: number) => Math.round(v * scale);
   return StyleSheet.create({
+  overlayHost: {
+    flex: 1,
+  },
   overlay: {
     flex: 1,
     backgroundColor: colors.overlay,
@@ -412,6 +659,118 @@ const getStyles = (colors: ThemeColors, isTablet: boolean, modalWidth?: number, 
     fontWeight: '800',
     color: colors.danger,
     marginTop: s(4),
+  },
+  creditTotalText: {
+    color: colors.successDark,
+  },
+  creditCard: {
+    backgroundColor: colors.successLighter,
+    borderRadius: s(12),
+    padding: s(12),
+    marginBottom: s(12),
+    borderWidth: 1,
+    borderColor: colors.successBorder,
+  },
+  creditLabel: {
+    fontSize: s(13),
+    fontWeight: '700',
+    color: colors.successText,
+  },
+  creditAmount: {
+    fontSize: s(22),
+    fontWeight: '800',
+    color: colors.successText,
+  },
+  settleBtn: {
+    backgroundColor: colors.success,
+    paddingVertical: s(10),
+    borderRadius: s(10),
+    alignItems: 'center',
+    marginTop: s(10),
+  },
+  settleBtnText: {
+    color: colors.textWhite,
+    fontWeight: '700',
+    fontSize: s(15),
+  },
+  historyTitle: {
+    fontSize: s(12),
+    fontWeight: '700',
+    color: colors.textMuted,
+    textTransform: 'uppercase',
+    marginTop: s(12),
+    marginBottom: s(2),
+  },
+  historyRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: s(8),
+    paddingVertical: s(6),
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.successBorder,
+  },
+  historyInfo: {
+    flex: 1,
+  },
+  historyText: {
+    fontSize: s(14),
+    fontWeight: '600',
+    color: colors.textPrimary,
+  },
+  historyAmount: {
+    fontSize: s(15),
+    fontWeight: '800',
+    color: colors.successText,
+  },
+  historyAmountOut: {
+    color: colors.textSecondary,
+  },
+  historyMoreBtn: {
+    paddingTop: s(8),
+    alignItems: 'center',
+  },
+  historyMoreText: {
+    fontSize: s(14),
+    fontWeight: '700',
+    color: colors.primary,
+  },
+  modeRow: {
+    flexDirection: 'row',
+    gap: s(8),
+    marginBottom: s(10),
+  },
+  modeChip: {
+    flex: 1,
+    minHeight: s(36),
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderRadius: s(10),
+    backgroundColor: colors.sectionBackground,
+    paddingHorizontal: s(8),
+  },
+  modeChipActive: {
+    backgroundColor: colors.primaryLight,
+  },
+  modeChipText: {
+    fontSize: s(14),
+    fontWeight: '700',
+    color: colors.textMuted,
+  },
+  modeChipTextActive: {
+    color: colors.primaryText,
+  },
+  previewText: {
+    fontSize: s(14),
+    fontWeight: '600',
+    color: colors.textSecondary,
+    marginBottom: s(8),
+  },
+  addBtnDeposit: {
+    backgroundColor: colors.success,
+  },
+  addBtnUse: {
+    backgroundColor: colors.primary,
   },
   closeBtn: {
     width: s(32),
@@ -504,7 +863,7 @@ const getStyles = (colors: ThemeColors, isTablet: boolean, modalWidth?: number, 
   },
   emptyState: {
     alignItems: 'center',
-    paddingVertical: s(32),
+    paddingVertical: s(20),
   },
   emptyEmoji: {
     fontSize: s(40),

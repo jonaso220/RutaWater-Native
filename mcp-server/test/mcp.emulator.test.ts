@@ -742,7 +742,7 @@ describeWithEmulator('RutaWater MCP contra el emulador', () => {
     const account = await loadAccount(db, UID);
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fusiones-'));
     const merged = await mergeClients(db, account, 'copiaFotos', 'quedaFotos', true, dir, {
-      clients: (await db.collection('clients').get()).docs.map((doc) => ({ ...doc.data(), id: doc.id }) as any), debts: [], transfers: [],
+      clients: (await db.collection('clients').get()).docs.map((doc) => ({ ...doc.data(), id: doc.id }) as any), debts: [], transfers: [], credits: [],
     });
     expect(merged).toMatchObject({ cambiado: true, cliente_id: 'quedaFotos' });
     expect((await db.doc('clients/quedaFotos').get()).data()!.housePhotos)
@@ -773,6 +773,7 @@ describeWithEmulator('RutaWater MCP contra el emulador', () => {
       clients: (await db.collection('clients').get()).docs.map((doc) => ({ ...doc.data(), id: doc.id }) as any),
       debts: (await db.collection('debts').get()).docs.map((doc) => ({ ...doc.data(), id: doc.id })),
       transfers: (await db.collection('transfers').get()).docs.map((doc) => ({ ...doc.data(), id: doc.id })),
+      credits: (await db.collection('client_credits').get()).docs.map((doc) => ({ ...doc.data(), id: doc.id })),
     });
 
     const preview = await mergeClients(db, account, 'raiz', 'agenda', false, dir, await cache());

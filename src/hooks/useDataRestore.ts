@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react';
+import { CREDITS_COLLECTION } from '../utils/creditMath';
 import { Alert } from 'react-native';
 import RNFS from 'react-native-fs';
 import {
@@ -80,12 +81,15 @@ export const useDataRestore = ({
       // after switching profiles. Read the authoritative scope immediately
       // before planning so an old cache can never redirect or overwrite a
       // record in the newly selected route. If any read fails, no write starts.
-      const [currentClients, currentDebts, currentTransfers, currentDeliveries] = await Promise.all([
+      const [currentClients, currentDebts, currentTransfers, currentDeliveries, currentCredits] = await Promise.all([
         loadCurrentScopeRecords('clients', userId, groupId, scopeReadVersion),
         loadCurrentScopeRecords('debts', userId, groupId, scopeReadVersion),
         loadCurrentScopeRecords('transfers', userId, groupId, scopeReadVersion),
         backup.deliveries.length
           ? loadCurrentScopeRecords('deliveries', userId, groupId, scopeReadVersion)
+          : Promise.resolve([]),
+        backup.credits.length
+          ? loadCurrentScopeRecords(CREDITS_COLLECTION, userId, groupId, scopeReadVersion)
           : Promise.resolve([]),
       ]);
       const operations = buildBackupRestorePlan({
@@ -95,6 +99,7 @@ export const useDataRestore = ({
         currentDebts,
         currentTransfers,
         currentDeliveries,
+        currentCredits,
       });
 
       await commitOperations(operations);

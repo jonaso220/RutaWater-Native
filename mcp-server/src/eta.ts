@@ -60,17 +60,42 @@ export const requestedArrival = (mapStart: unknown, weekday: string, clientId: s
 };
 
 /**
+ * Hasta qué hora puede llegar, si lo que marcó en el mapa es una franja
+ * («entre las 9 y las 10», 18/12/2026): el desde va en `arriveBy` y el hasta en
+ * `mapStart.arriveUntil.<día>.<ficha>`. null si es una hora exacta o no hay.
+ */
+export const requestedUntil = (mapStart: unknown, weekday: string, clientId: string): number | null => {
+  const from = requestedArrival(mapStart, weekday, clientId);
+  const value = (mapStart && typeof mapStart === 'object' ? mapStart : {}) as Record<string, any>;
+  const text = value.arriveUntil?.[weekday]?.[clientId];
+  const match = typeof text === 'string' ? /^([01]\d|2[0-3]):([0-5]\d)$/.exec(text) : null;
+  const until = match ? Number(match[1]) * 60 + Number(match[2]) : null;
+  return from !== null && until !== null && until > from ? until : null;
+};
+
+/**
  * Con hora pedida, al cliente se le contesta alrededor de esa hora (es a la
  * que Jonathan se comprometió) y no de la que sale del recorrido; la del
  * recorrido queda en llegada_estimada y la diferencia en desvio_minutos.
+ * Con una franja pedida (`until`) se le contesta esa franja tal cual, y
+ * desvio_minutos es cuánto queda afuera la llegada del recorrido (0 adentro).
+ * Hoy la franja no empieza antes de la media hora en curso.
  */
-export const withRequestedArrival = (estimate: EtaResult, requested: number, nowMinutes: number | null) => {
-  const window = arrivalWindow(requested, nowMinutes);
+export const withRequestedArrival = (
+  estimate: EtaResult, requested: number, nowMinutes: number | null, until: number | null = null,
+) => {
   const [hours, mins] = estimate.llegada_estimada.split(':').map(Number);
+  const eta = hours * 60 + mins;
+  let window = arrivalWindow(requested, nowMinutes);
+  if (until !== null) {
+    const from = nowMinutes === null ? requested : Math.max(requested, Math.floor(nowMinutes / 30) * 30);
+    window = { from, to: Math.max(until, from + 30) };
+  }
   return {
     ...estimate,
     hora_pedida: clock(requested),
-    desvio_minutos: hours * 60 + mins - requested,
+    ...(until !== null ? { hora_pedida_hasta: clock(until) } : {}),
+    desvio_minutos: until === null ? eta - requested : eta < requested ? eta - requested : eta > until ? eta - until : 0,
     franja: { desde: clock(window.from), hasta: clock(window.to) },
     texto: `Calculamos pasar entre ${spoken(window.from)} y ${spoken(window.to)}, más o menos`,
   };

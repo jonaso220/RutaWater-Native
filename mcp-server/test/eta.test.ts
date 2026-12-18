@@ -1,6 +1,6 @@
 // Hora estimada de pasada: manejo por calles + atención por parada, sin red.
 import {
-  arrivalWindow, drivingLegs, estimateArrival, plannedStart, requestedArrival, SERVICE_MINUTES, START_MINUTES, withRequestedArrival,
+  arrivalWindow, drivingLegs, estimateArrival, plannedStart, requestedArrival, requestedUntil, SERVICE_MINUTES, START_MINUTES, withRequestedArrival,
 } from '../src/eta';
 
 const at = (n: number) => ({ lat: -34.8 - n * 0.01, lng: -55.9 });
@@ -110,6 +110,25 @@ describe('hora estimada de pasada', () => {
       llegada_estimada: '08:29', hora_pedida: '11:00', desvio_minutos: -151,
       franja: { desde: '10:30', hasta: '11:30' }, texto: 'Calculamos pasar entre las 10:30 y las 11:30, más o menos',
     });
+  });
+
+  test('franja pedida en el mapa: se contesta esa franja', async () => {
+    const mapStart = {
+      arriveBy: { Martes: { c3: '09:00', c2: '10:00', c1: '10:00' } },
+      arriveUntil: { Martes: { c3: '10:00', c2: '09:00', c0: '12:00' } },
+    };
+    expect(requestedUntil(mapStart, 'Martes', 'c3')).toBe(600);
+    expect(requestedUntil(mapStart, 'Martes', 'c2')).toBeNull(); // hasta anterior al desde
+    expect(requestedUntil(mapStart, 'Martes', 'c1')).toBeNull(); // hora exacta
+    expect(requestedUntil(mapStart, 'Martes', 'c0')).toBeNull(); // hasta sin desde
+    const byRoute = await estimateArrival(stops, 'c3', { minutes: 470, point: null, nowMinutes: null }, { key: 'k', fetchImpl: streets() });
+    expect(withRequestedArrival(byRoute, 540, null, 600)).toMatchObject({
+      llegada_estimada: '08:29', hora_pedida: '09:00', hora_pedida_hasta: '10:00', desvio_minutos: -31,
+      franja: { desde: '09:00', hasta: '10:00' }, texto: 'Calculamos pasar entre las 9 y las 10, más o menos',
+    });
+    // Llegada dentro de la franja: sin desvío. Hoy, ya pasadas las 9:40, la franja arranca a las 9:30.
+    expect(withRequestedArrival(byRoute, 480, null, 540).desvio_minutos).toBe(0);
+    expect(withRequestedArrival(byRoute, 540, 580, 600).franja).toEqual({ desde: '09:30', hasta: '10:00' });
   });
 
   test('si el cliente no está entre las pendientes, falla', async () => {

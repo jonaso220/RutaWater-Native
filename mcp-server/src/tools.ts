@@ -23,6 +23,7 @@ import { estimateArrival, MAP_START_FIELD, plannedStart, requestedArrival, reque
 import { DELIVERIES_COLLECTION } from '../../src/utils/deliveryRecords';
 import { scopeQueries } from './store';
 import { mergeClients, undoMerge } from './merge';
+import { broadcastRecipients, copyDay } from './dayTools';
 import path from 'path';
 import type { ServerConfig } from './config';
 import { findRoute, Route } from './routes';
@@ -64,6 +65,7 @@ const INSTRUCTIONS = `Acceso directo a RutaWater (reparto de agua) de la cuenta 
 - fijar_parentesco vincula (o desvincula) dos fichas como en Parentesco; fijar_dias_de_pago guarda cuándo paga la deuda; marcar_inactivo es «Ya no es cliente» / Reactivar.
 - mandar_mensaje le escribe a un cliente lo que pidió Jonathan aunque no sea respuesta (texto común dentro de las 24 h; si no, por WhatsApp del Mac, y si el Mac no puede, la plantilla «mensaje_cliente», que se cobra).
 - mandar_avisos manda los avisos de las 9 y los recordatorios de las 18 desde WhatsApp del Mac sin control de pantalla, hasta 8 por llamada; verifica cada envío y no repite el que ya salió hoy.
+- pasar_dia copia a todos los clientes de una fecha a otra como pedidos de una vez (como Ajustes → «Pasar un día a otra fecha»): no salen de su día, la copia queda sin estrella ni nota y en el mismo orden. comunicado_general le manda el mismo mensaje a todos los clientes de una fecha (como Ajustes → «Comunicado general»), por WhatsApp del Mac. Las dos solo cuando Jonathan lo pide, primero en vista previa y después con aplicar=true.
 - programar_tarea guarda algo para hacer a una hora (por ejemplo «mañana a las 06:00, si no contestó, pasalo a la semana que viene»); el vigilante arranca cuando vence, la hace con ver_tareas_programadas y la cierra con cerrar_tarea.
 - pedir_a_claude: lo que Jonathan pide por Telegram y ninguna herramienta cubre se le pasa a Claude Code (crea la herramienta o lo hace él, y le avisa a Jonathan). Antes de decirle «no puedo», usar esto.
 - No se puede desde acá: borrar clientes, alarmas (viven en el teléfono) ni marcar transferencias revisadas.
@@ -981,6 +983,74 @@ export const registerTools = (server: McpServer, store: Store, config: ServerCon
   }, write('agendar_una_vez', async ({ cliente_id, fecha, productos, ubicar }) => scheduleOnce(
     store.db, await store.refreshAccount(), await catalog(), cliente_id, resolveDate(fecha), productos, !!ubicar,
   )));
+
+  server.registerTool('pasar_dia', {
+    title: 'Pasar un día a otra fecha',
+    description: 'Copia a todos los clientes que tienen visita en la fecha «origen» a la fecha «destino» como pedidos de una vez, igual que Ajustes → «Pasar un día a otra fecha» en la app (por ejemplo, un feriado: los del viernes 25 al lunes 28). No los saca de su día: su ficha habitual no cambia. Cada copia queda sin estrella ni nota, en el mismo orden del recorrido y, salvo copiar_productos=true, sin productos (para completarlos cuando el cliente confirme). Saltea a quien ya tiene visita en el destino, así que repetirla no duplica. Solo cuando Jonathan lo pide con las dos fechas. Primero sin aplicar: devuelve a quién copiaría; decile cuántos son y, con su sí, repetí con aplicar=true. Si devuelve «faltan» mayor que 0, repetí la misma llamada. Para deshacer una copia, quitar_de_la_lista de esa ficha en la fecha destino.',
+    inputSchema: {
+      origen: z.string().describe('Fecha de los clientes a copiar: aaaa-mm-dd, «hoy» o «mañana»'),
+      destino: z.string().describe('Fecha a la que van las copias: aaaa-mm-dd, «hoy» o «mañana»'),
+      copiar_productos: z.boolean().optional().describe('true: cada copia lleva los productos habituales del cliente; por defecto quedan vacías'),
+      reparto: z.string().optional().describe('Id o nombre del reparto; por defecto todos los que admiten cambios'),
+      aplicar: z.boolean().optional().describe('true recién con el sí de Jonathan a la vista previa'),
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+  }, handle(async ({ origen, destino, copiar_productos, reparto, aplicar }: {
+    origen: string; destino: string; copiar_productos?: boolean; reparto?: string; aplicar?: boolean;
+  }) => {
+    const account = await store.refreshAccount();
+    const products = await catalog();
+    const routes = (await routesFor(reparto)).filter((route) => reparto || route.writable);
+    const results = [];
+    for (const route of routes) {
+      const result = await copyDay(store.db, account, route, await store.getClients(route), products, {
+        origen: resolveDate(origen), destino: resolveDate(destino), copiarProductos: !!copiar_productos, aplicar: !!aplicar,
+      });
+      if (result.aplicado && 'fichas' in result) {
+        result.fichas.forEach((ficha) => appendAudit(config.auditPath, {
+          tool: 'pasar_dia', args: { origen: result.origen, destino: result.destino }, cliente: ficha.nombre, reparto: route.name,
+          antes: null, despues: { ficha_id: ficha.ficha_id, fecha: result.destino },
+        }));
+      }
+      results.push(result);
+    }
+    return results.length === 1 ? results[0] : { repartos: results };
+  }));
+
+  server.registerTool('comunicado_general', {
+    title: 'Comunicado general a un día del reparto',
+    description: 'Le manda el mismo mensaje a todos los clientes que tienen visita en una fecha, igual que Ajustes → «Comunicado general» en la app, pero sin que Jonathan toque nada: sale por WhatsApp del Mac, como mandar_avisos (gratis, unos 10 s cada uno, verifica cada envío). Un mensaje por teléfono, en el orden del reparto; incluye pedidos de una vez y clientes con estrella; no escribe a chats excluidos ni a fichas sin teléfono. Solo cuando Jonathan lo pide, con el texto que él dio, tal cual. Primero sin aplicar: devuelve los destinatarios y el texto; decile cuántos son y, con su sí, repetí con aplicar=true. Cada llamada manda durante un minuto y corta: mientras «faltan» sea mayor que 0 y no haya un corte por el Mac o un «incierto», repetí la misma llamada con el mismo mensaje (no repite al que ya le salió hoy). Al terminar, contale a Jonathan a cuántos salió y a quiénes no.',
+    inputSchema: {
+      fecha: z.string().describe('Fecha de reparto de los destinatarios: aaaa-mm-dd, «hoy» o «mañana»'),
+      mensaje: z.string().min(1).max(4000).describe('El comunicado, tal cual lo dio Jonathan'),
+      reparto: z.string().optional().describe('Id o nombre del reparto; por defecto todos'),
+      aplicar: z.boolean().optional().describe('true recién con el sí de Jonathan a la vista previa'),
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+  }, handle(async ({ fecha, mensaje, reparto, aplicar }: { fecha: string; mensaje: string; reparto?: string; aplicar?: boolean }) => {
+    const date = resolveDate(fecha);
+    if (date < todayKey()) throw new Error('La fecha ya pasó.');
+    const body = mensaje.trim();
+    if (!body) throw new Error('El mensaje está vacío.');
+    const clients = (await Promise.all((await routesFor(reparto)).map((route) => store.getClients(route)))).flat();
+    const plan = broadcastRecipients(clients, date);
+    const base = { fecha: date, dia: weekdayOf(date), mensaje: body, clientes_del_dia: plan.clientes_del_dia, sin_telefono: plan.sin_telefono };
+    if (!aplicar) {
+      return {
+        ...base, aplicado: false, destinatarios: plan.destinatarios,
+        seguir: plan.destinatarios.length
+          ? `Vista previa: no se mandó nada. Mostrale a Jonathan el texto y cuántos son (${plan.destinatarios.length}) y, con su sí, repetí con aplicar=true.`
+          : 'No hay destinatarios con teléfono ese día.',
+      };
+    }
+    const result = await sendNotices(store.db, plan.destinatarios.map((recipient) => ({
+      telefono: recipient.telefono, cliente: recipient.nombre, texto: body,
+    })));
+    for (const sent of result.resultados.filter((entry) => entry.estado === 'enviado')) {
+      appendAudit(config.auditPath, { tool: 'comunicado_general', args: { fecha: date, telefono: sent.telefono }, cliente: sent.cliente || sent.telefono, reparto: '', antes: null, despues: { id: sent.id } });
+    }
+    return { ...base, aplicado: true, destinatarios: plan.destinatarios.length, faltan: result.resumen.sin_intentar, ...result };
+  }));
 
   server.registerTool('crear_cliente', {
     title: 'Crear cliente',

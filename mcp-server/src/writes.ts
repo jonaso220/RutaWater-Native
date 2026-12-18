@@ -578,7 +578,7 @@ const DAY_NAMES = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Vierne
  * semanal cuya próxima visita es la semana anterior): agendaFor solo mira la
  * próxima visita pendiente.
  */
-const cycleFallsOn = (client: Client, date: string): boolean => {
+export const cycleFallsOn = (client: Client, date: string): boolean => {
   if (client.freq === 'once' || client.freq === 'on_demand' || client.isCompleted) return false;
   const day = weekdayOf(date);
   if (!clientDays(client).includes(day)) return false;

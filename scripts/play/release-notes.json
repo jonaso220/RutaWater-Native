@@ -1,6 +1,6 @@
 [
   {
     "language": "es-419",
-    "text": "Nuevo: saldo a favor. Cuando un cliente te deja plata, la anotás en su tarjeta y la app la va descontando de lo que le dejás; si no alcanza, anota la diferencia como deuda. Cada cliente tiene su historial de movimientos, y en Deudas ves quiénes tienen saldo a favor."
+    "text": "Arreglos: el saldo a favor se guarda bien aunque estés sin conexión, y avisa si algo no se pudo anotar. Listo responde siempre después de deshacer. Los recordatorios de pago de un reparto ya no se cancelan al cambiar a otro. Al crear un grupo, las visitas anteriores pasan con él. Mejoras en el aviso de «En camino» en Android."
   }
 ]

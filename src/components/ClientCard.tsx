@@ -30,8 +30,7 @@ import { getClientProductsForDay, isClientStarredOnDay } from '../utils/clientDa
 import { startEnCaminoLink } from '../services/liveTracking';
 import { withTrackingLink } from '../utils/liveTracking';
 import { useContentRail } from '../stores/contentRailStore';
-
-const URL_REGEX = /(https?:\/\/[^\s]+)/;
+import { splitNoteLinks } from '../utils/noteLinks';
 
 const ADDRESS_TYPE_ICONS: Record<ClientAddressType, string> = {
   home: 'home-outline',
@@ -44,23 +43,23 @@ const formatClientName = (name: string) => name
   .toLocaleLowerCase()
   .replace(/(^|[\s'-])\S/g, (letter) => letter.toLocaleUpperCase());
 
-const parseTextWithLinks = (text: string, linkColor: string, onOpenError: () => void) => {
-  const parts = text.split(URL_REGEX);
-  return parts.map((part, i) => {
-    if (URL_REGEX.test(part)) {
-      return (
-        <Text
-          key={i}
-          style={{ color: linkColor, textDecorationLine: 'underline' }}
-          onPress={() => Linking.openURL(part).catch(onOpenError)}
-        >
-          {part}
-        </Text>
-      );
-    }
-    return part;
+// Los enlaces de la nota se abren al tocarlos; el resto del texto deja pasar
+// el toque a la fila (que abre el editor de la nota).
+const parseTextWithLinks = (text: string, linkColor: string, onOpenError: () => void) =>
+  splitNoteLinks(text).map((segment, i) => {
+    const { url } = segment;
+    if (!url) return segment.text;
+    return (
+      <Text
+        key={i}
+        style={{ color: linkColor, textDecorationLine: 'underline' }}
+        accessibilityRole="link"
+        onPress={() => { Linking.openURL(url).catch(onOpenError); }}
+      >
+        {segment.text}
+      </Text>
+    );
   });
-};
 
 interface ClientCardProps {
   client: Client;

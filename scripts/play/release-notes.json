@@ -1,6 +1,6 @@
 [
   {
     "language": "es-419",
-    "text": "Los enlaces que escribís en las notas ahora se abren al tocarlos, tanto en las notas del día como en la nota de cada cliente. Funcionan aunque estén pegados sin «https» (por ejemplo, los de Google Maps o los que empiezan con «www»)."
+    "text": "Los enlaces que escribís en las notas ahora se abren al tocarlos, tanto en las notas del día como en la nota de cada cliente. Funcionan aunque estén pegados sin «https» (por ejemplo, los de Google Maps o los que empiezan con «www»). Y si mantenés apretado un enlace, se copia."
   }
 ]

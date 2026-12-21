@@ -1,5 +1,7 @@
 import React, { useState, useMemo, useRef } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, Linking, Pressable, Alert } from 'react-native';
+import {
+  View, Text, TouchableOpacity, StyleSheet, Linking, Pressable, Alert, Clipboard, Platform, ToastAndroid,
+} from 'react-native';
 import { useTranslation } from 'react-i18next';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
@@ -43,9 +45,15 @@ const formatClientName = (name: string) => name
   .toLocaleLowerCase()
   .replace(/(^|[\s'-])\S/g, (letter) => letter.toLocaleUpperCase());
 
-// Los enlaces de la nota se abren al tocarlos; el resto del texto deja pasar
-// el toque a la fila (que abre el editor de la nota).
-const parseTextWithLinks = (text: string, linkColor: string, onOpenError: () => void) =>
+// Los enlaces de la nota se abren al tocarlos y se copian al mantenerlos
+// apretados; el resto del texto deja pasar el toque a la fila (que abre el
+// editor de la nota).
+const parseTextWithLinks = (
+  text: string,
+  linkColor: string,
+  onOpenError: () => void,
+  onCopied: () => void,
+) =>
   splitNoteLinks(text).map((segment, i) => {
     const { url } = segment;
     if (!url) return segment.text;
@@ -55,6 +63,10 @@ const parseTextWithLinks = (text: string, linkColor: string, onOpenError: () => 
         style={{ color: linkColor, textDecorationLine: 'underline' }}
         accessibilityRole="link"
         onPress={() => { Linking.openURL(url).catch(onOpenError); }}
+        onLongPress={() => {
+          Clipboard.setString(url);
+          onCopied();
+        }}
       >
         {segment.text}
       </Text>
@@ -125,6 +137,15 @@ const ClientCard: React.FC<ClientCardProps> = ({
   const { colors } = useTheme();
   const { t, i18n } = useTranslation();
   const contentRail = useContentRail();
+  const onLinkOpenError = () => Alert.alert(t('error'), t('directory.errorLink'));
+  const onLinkCopied = () => {
+    if (Platform.OS !== 'android') {
+      Alert.alert(t('directory.linkCopied'));
+    } else if (Number(Platform.Version) < 33) {
+      // Desde Android 13 el sistema ya muestra su propio aviso al copiar.
+      ToastAndroid.show(t('directory.linkCopied'), ToastAndroid.SHORT);
+    }
+  };
   const s = (v: number) => Math.round(v * fontScale);
   const styles = useMemo(() => getStyles(colors, fontScale), [colors, fontScale]);
   const [showPositionPrompt, setShowPositionPrompt] = useState(false);
@@ -511,9 +532,7 @@ const ClientCard: React.FC<ClientCardProps> = ({
             </View>
           </View>
           <Text style={styles.noteText}>
-            {parseTextWithLinks(client.notes || '', colors.primary, () => {
-              Alert.alert(t('error'), t('directory.errorLink'));
-            })}
+            {parseTextWithLinks(client.notes || '', colors.primary, onLinkOpenError, onLinkCopied)}
           </Text>
           {wideLayout ? (
             <View style={styles.freqRow}>
@@ -727,9 +746,7 @@ const ClientCard: React.FC<ClientCardProps> = ({
           >
             <Ionicons name="document-text" size={s(14)} color={colors.warningDark} />
             <Text style={styles.notesText} numberOfLines={3}>
-              {parseTextWithLinks(client.notes, colors.primary, () => {
-                Alert.alert(t('error'), t('directory.errorLink'));
-              })}
+              {parseTextWithLinks(client.notes, colors.primary, onLinkOpenError, onLinkCopied)}
             </Text>
             <View style={[styles.inlineEditChip, styles.inlineEditChipNote]}>
               <Ionicons name="pencil" size={s(13)} color={colors.primary} />

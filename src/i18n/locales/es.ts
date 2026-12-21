@@ -253,6 +253,7 @@ export default {
     errorMaps: 'No se pudo abrir Google Maps.',
     errorMapsLink: 'No se pudo abrir el enlace de mapa.',
     errorLink: 'No se pudo abrir el enlace.',
+    linkCopied: 'Enlace copiado',
     errorCall: 'No se pudo realizar la llamada.',
     viewLocation: 'Ver ubicación',
   },

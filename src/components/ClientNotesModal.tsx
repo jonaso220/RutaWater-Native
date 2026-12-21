@@ -18,6 +18,7 @@ import { ThemeColors } from '../theme/colors';
 import { useLayout } from '../hooks/useLayout';
 import { getModalWidth } from '../utils/helpers';
 import ModalOverlay from './ModalOverlay';
+import NoteLinkChips from './NoteLinkChips';
 
 interface ClientNotesModalProps {
   visible: boolean;
@@ -130,6 +131,7 @@ const ClientNotesModal: React.FC<ClientNotesModalProps> = ({
                 </TouchableOpacity>
               )}
             </View>
+            <NoteLinkChips text={notes} scale={fontScale} style={styles.links} />
           </View>
 
           <View style={styles.footer}>
@@ -225,6 +227,7 @@ const getStyles = (colors: ThemeColors, modalWidth: number | undefined, scale: n
       right: s(8),
       padding: s(4),
     },
+    links: { marginTop: s(10) },
     footer: {
       padding: s(16),
       borderTopWidth: 1,

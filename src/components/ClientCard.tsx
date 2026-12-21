@@ -1,7 +1,5 @@
 import React, { useState, useMemo, useRef } from 'react';
-import {
-  View, Text, TouchableOpacity, StyleSheet, Linking, Pressable, Alert, Clipboard, Platform, ToastAndroid,
-} from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, Linking, Pressable, Alert } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
@@ -33,6 +31,7 @@ import { startEnCaminoLink } from '../services/liveTracking';
 import { withTrackingLink } from '../utils/liveTracking';
 import { useContentRail } from '../stores/contentRailStore';
 import { splitNoteLinks } from '../utils/noteLinks';
+import NoteLinkChips, { useNoteLinkActions } from './NoteLinkChips';
 
 const ADDRESS_TYPE_ICONS: Record<ClientAddressType, string> = {
   home: 'home-outline',
@@ -51,8 +50,8 @@ const formatClientName = (name: string) => name
 const parseTextWithLinks = (
   text: string,
   linkColor: string,
-  onOpenError: () => void,
-  onCopied: () => void,
+  onOpen: (url: string) => void,
+  onCopy: (url: string) => void,
 ) =>
   splitNoteLinks(text).map((segment, i) => {
     const { url } = segment;
@@ -62,11 +61,8 @@ const parseTextWithLinks = (
         key={i}
         style={{ color: linkColor, textDecorationLine: 'underline' }}
         accessibilityRole="link"
-        onPress={() => { Linking.openURL(url).catch(onOpenError); }}
-        onLongPress={() => {
-          Clipboard.setString(url);
-          onCopied();
-        }}
+        onPress={() => onOpen(url)}
+        onLongPress={() => onCopy(url)}
       >
         {segment.text}
       </Text>
@@ -137,15 +133,7 @@ const ClientCard: React.FC<ClientCardProps> = ({
   const { colors } = useTheme();
   const { t, i18n } = useTranslation();
   const contentRail = useContentRail();
-  const onLinkOpenError = () => Alert.alert(t('error'), t('directory.errorLink'));
-  const onLinkCopied = () => {
-    if (Platform.OS !== 'android') {
-      Alert.alert(t('directory.linkCopied'));
-    } else if (Number(Platform.Version) < 33) {
-      // Desde Android 13 el sistema ya muestra su propio aviso al copiar.
-      ToastAndroid.show(t('directory.linkCopied'), ToastAndroid.SHORT);
-    }
-  };
+  const { open: openNoteLink, copy: copyNoteLink } = useNoteLinkActions();
   const s = (v: number) => Math.round(v * fontScale);
   const styles = useMemo(() => getStyles(colors, fontScale), [colors, fontScale]);
   const [showPositionPrompt, setShowPositionPrompt] = useState(false);
@@ -532,7 +520,7 @@ const ClientCard: React.FC<ClientCardProps> = ({
             </View>
           </View>
           <Text style={styles.noteText}>
-            {parseTextWithLinks(client.notes || '', colors.primary, onLinkOpenError, onLinkCopied)}
+            {parseTextWithLinks(client.notes || '', colors.primary, openNoteLink, copyNoteLink)}
           </Text>
           {wideLayout ? (
             <View style={styles.freqRow}>
@@ -746,7 +734,7 @@ const ClientCard: React.FC<ClientCardProps> = ({
           >
             <Ionicons name="document-text" size={s(14)} color={colors.warningDark} />
             <Text style={styles.notesText} numberOfLines={3}>
-              {parseTextWithLinks(client.notes, colors.primary, onLinkOpenError, onLinkCopied)}
+              {parseTextWithLinks(client.notes, colors.primary, openNoteLink, copyNoteLink)}
             </Text>
             <View style={[styles.inlineEditChip, styles.inlineEditChipNote]}>
               <Ionicons name="pencil" size={s(13)} color={colors.primary} />
@@ -754,6 +742,8 @@ const ClientCard: React.FC<ClientCardProps> = ({
             </View>
           </TouchableOpacity>
         ) : null}
+        {/* Fuera de la fila de la nota: un toque que erra no abre el editor. */}
+        {client.notes ? <NoteLinkChips text={client.notes} scale={fontScale} /> : null}
 
         {/* Missing details remain discoverable without crowding populated cards. */}
         {(productList.length === 0 || !client.notes) ? (

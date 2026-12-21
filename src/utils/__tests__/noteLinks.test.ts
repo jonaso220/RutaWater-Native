@@ -40,6 +40,12 @@ describe('splitNoteLinks', () => {
     expect(splitNoteLinks('ejemplo.com, gracias')[1]).toEqual({ text: ', gracias' });
   });
 
+  test('conserva un guion o guion bajo al final de la dirección', () => {
+    expect(links('contrato: https://ejemplo.web.app/firmar/AbC_123xYz-')).toEqual([
+      'https://ejemplo.web.app/firmar/AbC_123xYz-',
+    ]);
+  });
+
   test('varios enlaces en renglones distintos', () => {
     expect(links('https://a.com/1\nhttps://b.com/2')).toEqual(['https://a.com/1', 'https://b.com/2']);
   });

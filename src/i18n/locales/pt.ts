@@ -254,6 +254,8 @@ export default {
     errorMapsLink: 'Não foi possível abrir o link do mapa.',
     errorLink: 'Não foi possível abrir o link.',
     linkCopied: 'Link copiado',
+    openLink: 'Abrir link',
+    linkHint: 'Segure para copiá-lo',
     errorCall: 'Não foi possível fazer a ligação.',
     viewLocation: 'Ver localização',
   },

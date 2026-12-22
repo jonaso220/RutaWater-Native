@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useRef } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, Linking, Pressable, Alert } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, Linking, Pressable, ScrollView, Alert } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
@@ -272,7 +272,6 @@ const ClientCard: React.FC<ClientCardProps> = ({
           accessibilityLabel={t('close')}
         />
         <View style={styles.menuSheet}>
-          <View style={styles.menuHandle} />
           <View style={styles.menuHeader}>
             <View style={styles.menuHeaderText}>
               <Text style={styles.menuTitle}>{formatClientName(client.name || '')}</Text>
@@ -288,7 +287,7 @@ const ClientCard: React.FC<ClientCardProps> = ({
             </TouchableOpacity>
           </View>
 
-          <View style={styles.menuItems}>
+          <ScrollView style={styles.menuScroll} contentContainerStyle={styles.menuItems}>
             {onDebt && (
               <TouchableOpacity
                 style={styles.menuItem}
@@ -405,7 +404,7 @@ const ClientCard: React.FC<ClientCardProps> = ({
               <Text style={styles.menuItemText}>{t('clientCard.editClient')}</Text>
               <Ionicons name="chevron-forward" size={s(18)} color={colors.textHint} />
             </TouchableOpacity>
-          </View>
+          </ScrollView>
         </View>
       </View>
     </ModalOverlay>
@@ -426,7 +425,6 @@ const ClientCard: React.FC<ClientCardProps> = ({
           accessibilityLabel={t('close')}
         />
         <View style={styles.menuSheet}>
-          <View style={styles.menuHandle} />
           <View style={styles.menuHeader}>
             <View style={styles.menuHeaderText}>
               <Text style={styles.menuTitle}>{t('clientCard.dayAddressTitle', { day: dayLabel })}</Text>
@@ -519,11 +517,21 @@ const ClientCard: React.FC<ClientCardProps> = ({
           <View style={styles.headerRow}>
             <Text style={styles.noteLabel}><Ionicons name="document-text" size={s(13)} /> {t('clientCard.note')}</Text>
             <View style={styles.actions}>
-              <TouchableOpacity onPress={onEdit} style={styles.iconBtn}>
-                <Ionicons name="pencil" size={s(16)} color={colors.textMuted} />
+              <TouchableOpacity
+                onPress={onEdit}
+                style={styles.iconBtn}
+                accessibilityRole="button"
+                accessibilityLabel={t('clientCard.editNote')}
+              >
+                <Ionicons name="pencil" size={s(18)} color={colors.textMuted} />
               </TouchableOpacity>
-              <TouchableOpacity onPress={onDelete} style={styles.iconBtn}>
-                <Ionicons name="trash" size={s(16)} color={colors.textMuted} />
+              <TouchableOpacity
+                onPress={onDelete}
+                style={styles.iconBtn}
+                accessibilityRole="button"
+                accessibilityLabel={t('noteModal.deleteTitle')}
+              >
+                <Ionicons name="trash-outline" size={s(18)} color={colors.textMuted} />
               </TouchableOpacity>
             </View>
           </View>
@@ -1025,7 +1033,10 @@ const getStyles = (colors: ThemeColors, scale: number = 1) => {
       gap: s(6),
     },
     iconBtn: {
-      padding: s(6),
+      width: s(44),
+      height: s(44),
+      alignItems: 'center',
+      justifyContent: 'center',
       borderRadius: s(6),
     },
     identity: {
@@ -1312,6 +1323,7 @@ const getStyles = (colors: ThemeColors, scale: number = 1) => {
     menuSheet: {
       width: '100%',
       maxWidth: s(440),
+      maxHeight: '100%',
       alignSelf: 'center',
       backgroundColor: colors.modalBackground,
       borderRadius: s(20),
@@ -1323,14 +1335,6 @@ const getStyles = (colors: ThemeColors, scale: number = 1) => {
       shadowOpacity: 0.16,
       shadowRadius: 14,
       elevation: 12,
-    },
-    menuHandle: {
-      width: s(38),
-      height: s(4),
-      borderRadius: s(2),
-      backgroundColor: colors.cardBorder,
-      alignSelf: 'center',
-      marginBottom: s(10),
     },
     menuHeader: {
       flexDirection: 'row',
@@ -1352,12 +1356,17 @@ const getStyles = (colors: ThemeColors, scale: number = 1) => {
       marginTop: s(2),
     },
     menuCloseButton: {
-      width: s(34),
-      height: s(34),
-      borderRadius: s(17),
+      width: s(36),
+      height: s(36),
+      borderRadius: s(18),
       backgroundColor: colors.sectionBackground,
       justifyContent: 'center',
       alignItems: 'center',
+    },
+    // En pantallas bajas las opciones se deslizan dentro de la hoja.
+    menuScroll: {
+      flexGrow: 0,
+      flexShrink: 1,
     },
     menuItems: {
       gap: s(4),

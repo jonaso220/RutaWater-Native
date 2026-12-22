@@ -3,7 +3,6 @@ import {
   View,
   Text,
   TouchableOpacity,
-  TextInput,
   ScrollView,
   StyleSheet,
   KeyboardAvoidingView,
@@ -13,7 +12,9 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import ModalOverlay from './ModalOverlay';
-import { ProductLabel } from './ProductIcon';
+import SheetHeader from './SheetHeader';
+import FormField from './FormField';
+import ProductQuantityRow from './ProductQuantityRow';
 import { ALL_DAYS, RecurringFrequency, getDayLabel } from '../constants/products';
 import { useProducts } from '../stores/productCatalogStore';
 import Ionicons from 'react-native-vector-icons/Ionicons';
@@ -179,19 +180,12 @@ const AddClientModal: React.FC<AddClientModalProps> = ({
         style={styles.overlay}
       >
         <View style={styles.modal}>
-          {/* Header */}
-          <View style={styles.header}>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.headerTitle}>{t('addModal.title')}</Text>
-            </View>
-            <TouchableOpacity onPress={handleClose} style={styles.closeBtn}>
-              <Text style={styles.closeBtnText}>✕</Text>
-            </TouchableOpacity>
-          </View>
+          <SheetHeader title={t('addModal.title')} onClose={handleClose} closeDisabled={saving} />
 
           <ScrollView
             ref={scrollRef}
             style={styles.body}
+            contentContainerStyle={styles.bodyContent}
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
             onContentSizeChange={() => {
@@ -202,16 +196,39 @@ const AddClientModal: React.FC<AddClientModalProps> = ({
               }
             }}
           >
+            <View style={styles.fields}>
+              <FormField
+                label={t('addModal.name')}
+                value={name}
+                onChangeText={setName}
+                placeholder={t('addModal.namePlaceholder')}
+                autoCapitalize="words"
+              />
+              <FormField
+                label={t('addModal.address')}
+                value={address}
+                onChangeText={setAddress}
+                placeholder={t('addModal.addressPlaceholder')}
+              />
+              <FormField
+                label={t('addModal.phone')}
+                value={phone}
+                onChangeText={setPhone}
+                placeholder={t('addModal.phonePlaceholder')}
+                keyboardType="phone-pad"
+              />
+            </View>
+
             {/* Destination toggle */}
-            <Text style={styles.sectionTitle}>{t('addModal.destination')}</Text>
+            <Text style={[styles.sectionTitle, styles.sectionSpaced]}>{t('addModal.destination')}</Text>
             {isDirectoryMode ? (
               <>
                 <View style={styles.destRow}>
                   <TouchableOpacity
-                    style={[styles.destChip, destination === 'directory' && styles.destChipDirectory]}
+                    style={[styles.destChip, destination === 'directory' && styles.destChipSelected]}
                     onPress={() => { setDestination('directory'); setSelectedDay(''); }}
                   >
-                    <Text style={[styles.destChipText, destination === 'directory' && styles.destChipTextDirectory]}>
+                    <Text style={[styles.destChipText, destination === 'directory' && styles.destChipTextSelected]}>
                       {t('addModal.directoryOnly')}
                     </Text>
                   </TouchableOpacity>
@@ -225,7 +242,7 @@ const AddClientModal: React.FC<AddClientModalProps> = ({
                   </TouchableOpacity>
                 </View>
                 {destination === 'day' && (
-                  <View style={styles.dayChipsRow}>
+                  <View style={[styles.dayChipsRow, styles.dayChipsSpaced]}>
                     {ALL_DAYS.map((d) => (
                       <TouchableOpacity
                         key={d}
@@ -251,10 +268,10 @@ const AddClientModal: React.FC<AddClientModalProps> = ({
                   </Text>
                 </TouchableOpacity>
                 <TouchableOpacity
-                  style={[styles.destChip, destination === 'directory' && styles.destChipDirectory]}
+                  style={[styles.destChip, destination === 'directory' && styles.destChipSelected]}
                   onPress={() => setDestination('directory')}
                 >
-                  <Text style={[styles.destChipText, destination === 'directory' && styles.destChipTextDirectory]}>
+                  <Text style={[styles.destChipText, destination === 'directory' && styles.destChipTextSelected]}>
                     {t('addModal.directoryOnly')}
                   </Text>
                 </TouchableOpacity>
@@ -264,7 +281,7 @@ const AddClientModal: React.FC<AddClientModalProps> = ({
             {/* Frequency: agendar a un día es siempre recurrente, que se vea. */}
             {destination === 'day' ? (
               <>
-                <Text style={[styles.sectionTitle, { marginTop: 16 }]}>{t('addModal.frequency')}</Text>
+                <Text style={[styles.sectionTitle, styles.sectionSpaced]}>{t('addModal.frequency')}</Text>
                 <View style={styles.dayChipsRow}>
                   {RECURRING_FREQUENCIES.map((f) => (
                     <TouchableOpacity
@@ -286,107 +303,26 @@ const AddClientModal: React.FC<AddClientModalProps> = ({
               <Text style={styles.hintText}>{t('addModal.directoryHint')}</Text>
             )}
 
-            {/* Name */}
-            <Text style={[styles.sectionTitle, { marginTop: 16 }]}>{t('addModal.name')}</Text>
-            <View style={[styles.textInput, { flexDirection: 'row', alignItems: 'center' }]}>
-              <TextInput
-                style={{ flex: 1, fontSize: 17, color: colors.textPrimary, padding: 0 }}
-                value={name}
-                onChangeText={setName}
-                placeholder={t('addModal.namePlaceholder')}
-                placeholderTextColor={colors.textHint}
-                autoCapitalize="words"
-              />
-              {name.length > 0 && (
-                <TouchableOpacity onPress={() => setName('')} style={{ padding: 10 }}>
-                  <Text style={{ fontSize: 16, color: colors.textHint }}>✕</Text>
-                </TouchableOpacity>
-              )}
-            </View>
-
-            {/* Address */}
-            <Text style={[styles.sectionTitle, { marginTop: 16 }]}>{t('addModal.address')}</Text>
-            <View style={[styles.textInput, { flexDirection: 'row', alignItems: 'center' }]}>
-              <TextInput
-                style={{ flex: 1, fontSize: 17, color: colors.textPrimary, padding: 0 }}
-                value={address}
-                onChangeText={setAddress}
-                placeholder={t('addModal.addressPlaceholder')}
-                placeholderTextColor={colors.textHint}
-              />
-              {address.length > 0 && (
-                <TouchableOpacity onPress={() => setAddress('')} style={{ padding: 10 }}>
-                  <Text style={{ fontSize: 16, color: colors.textHint }}>✕</Text>
-                </TouchableOpacity>
-              )}
-            </View>
-
-            {/* Phone */}
-            <Text style={[styles.sectionTitle, { marginTop: 16 }]}>{t('addModal.phone')}</Text>
-            <View style={[styles.textInput, { flexDirection: 'row', alignItems: 'center' }]}>
-              <TextInput
-                style={{ flex: 1, fontSize: 17, color: colors.textPrimary, padding: 0 }}
-                value={phone}
-                onChangeText={setPhone}
-                placeholder={t('addModal.phonePlaceholder')}
-                placeholderTextColor={colors.textHint}
-                keyboardType="phone-pad"
-              />
-              {phone.length > 0 && (
-                <TouchableOpacity onPress={() => setPhone('')} style={{ padding: 10 }}>
-                  <Text style={{ fontSize: 16, color: colors.textHint }}>✕</Text>
-                </TouchableOpacity>
-              )}
-            </View>
-
             {/* Products */}
-            <Text style={[styles.sectionTitle, { marginTop: 16 }]}>{t('addModal.products')}</Text>
+            <Text style={[styles.sectionTitle, styles.sectionSpaced]}>{t('addModal.products')}</Text>
             {catalogProducts.map((p) => (
-              <View key={p.id} style={styles.productRow}>
-                <ProductLabel
-                  value={p.emoji}
-                  label={p.label}
-                  size={Math.round(18 * fontScale)}
-                  style={styles.productLabel}
-                />
-                <View style={styles.qtyControls}>
-                  <TouchableOpacity
-                    onPress={() => adjustQty(p.id, -1)}
-                    style={styles.qtyBtn}
-                  >
-                    <Text style={styles.qtyBtnText}>-</Text>
-                  </TouchableOpacity>
-                  <Text style={styles.qtyValue}>{products[p.id] || 0}</Text>
-                  <TouchableOpacity
-                    onPress={() => adjustQty(p.id, 1)}
-                    style={[styles.qtyBtn, styles.qtyBtnPlus]}
-                  >
-                    <Text style={[styles.qtyBtnText, styles.qtyBtnPlusText]}>+</Text>
-                  </TouchableOpacity>
-                </View>
-              </View>
+              <ProductQuantityRow
+                key={p.id}
+                icon={p.emoji}
+                label={p.label}
+                quantity={products[p.id] || 0}
+                onAdjust={(delta) => adjustQty(p.id, delta)}
+              />
             ))}
 
-            {/* Notes */}
-            <Text style={[styles.sectionTitle, { marginTop: 20 }]}>{t('addModal.notes')}</Text>
-            <View style={[styles.notesInput, { position: 'relative' }]}>
-              <TextInput
-                style={{ flex: 1, fontSize: 16, color: colors.textPrimary, padding: 0, textAlignVertical: 'top', minHeight: 70 }}
+            <View style={styles.notes}>
+              <FormField
+                label={t('addModal.notes')}
                 value={notes}
                 onChangeText={setNotes}
                 placeholder={t('addModal.notesPlaceholder')}
-                placeholderTextColor={colors.textHint}
                 multiline
-                numberOfLines={3}
               />
-              {notes.length > 0 && (
-                <TouchableOpacity
-                  onPress={() => setNotes('')}
-                  style={{ position: 'absolute', top: 4, right: 4, padding: 10 }}
-                >
-                  <Text style={{ fontSize: 16, color: colors.textHint }}>✕</Text>
-                </TouchableOpacity>
-              )}
             </View>
 
             {/* Datos que se usan poco: plegados para que Productos quede a mano. */}
@@ -400,9 +336,9 @@ const AddClientModal: React.FC<AddClientModalProps> = ({
               accessibilityState={{ expanded: showMoreDetails }}
             >
               <Ionicons
-                name={showMoreDetails ? 'chevron-down' : 'chevron-forward'}
-                size={Math.round(16 * fontScale)}
-                color={colors.textSecondary}
+                name="options-outline"
+                size={Math.round(22 * fontScale)}
+                color={colors.primary}
               />
               <View style={{ flex: 1 }}>
                 <Text style={styles.moreToggleTitle}>{t('addModal.moreDetails')}</Text>
@@ -410,32 +346,27 @@ const AddClientModal: React.FC<AddClientModalProps> = ({
                   <Text style={styles.moreToggleHint}>{t('addModal.moreDetailsHint')}</Text>
                 )}
               </View>
+              <Ionicons
+                name={showMoreDetails ? 'chevron-up' : 'chevron-down'}
+                size={Math.round(18 * fontScale)}
+                color={colors.textHint}
+              />
             </TouchableOpacity>
             {showMoreDetails && (
               <View style={styles.moreBody}>
-                {/* Maps Link */}
-                <Text style={[styles.sectionTitle, { marginTop: 12 }]}>{t('addModal.mapsUrl')}</Text>
-                <View style={[styles.textInput, { flexDirection: 'row', alignItems: 'center' }]}>
-                  <TextInput
-                    style={{ flex: 1, fontSize: 17, color: colors.textPrimary, padding: 0 }}
-                    value={mapsLink}
-                    onChangeText={setMapsLink}
-                    placeholder="https://maps.app.goo.gl/..."
-                    placeholderTextColor={colors.textHint}
-                    keyboardType="url"
-                    autoCapitalize="none"
-                    autoCorrect={false}
-                  />
-                  {mapsLink.length > 0 && (
-                    <TouchableOpacity onPress={() => setMapsLink('')} style={{ padding: 10 }}>
-                      <Text style={{ fontSize: 16, color: colors.textHint }}>✕</Text>
-                    </TouchableOpacity>
-                  )}
-                </View>
+                <FormField
+                  label={t('addModal.mapsUrl')}
+                  value={mapsLink}
+                  onChangeText={setMapsLink}
+                  placeholder="https://maps.app.goo.gl/..."
+                  keyboardType="url"
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                />
                 <Text style={styles.hintText}>{t('addModal.mapsHelp')}</Text>
 
                 {/* Billing (optional) */}
-                <Text style={[styles.sectionTitle, { marginTop: 16 }]}>{t('clientBilling.title')}</Text>
+                <Text style={[styles.sectionTitle, styles.sectionSpaced]}>{t('clientBilling.title')}</Text>
                 <ClientBillingInfoEditor value={billing} onChange={setBilling} />
               </View>
             )}
@@ -491,83 +422,54 @@ const getStyles = (colors: ThemeColors, isTablet: boolean, modalWidth?: number, 
     width: isTablet ? modalWidth : ('100%' as const),
     overflow: 'hidden' as const,
   },
-  header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    padding: s(16),
-    borderBottomWidth: 1,
-    borderBottomColor: colors.cardBorder,
-  },
-  headerTitle: {
-    fontSize: s(20),
-    fontWeight: '700',
-    color: colors.textPrimary,
-  },
-  closeBtn: {
-    width: s(32),
-    height: s(32),
-    borderRadius: s(16),
-    backgroundColor: colors.sectionBackground,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  closeBtnText: {
-    fontSize: s(18),
-    color: colors.textMuted,
-  },
   body: {
-    padding: s(16),
+    paddingHorizontal: s(16),
   },
-  sectionTitle: {
-    fontSize: s(15),
-    fontWeight: '700',
-    color: colors.textMuted,
-    textTransform: 'uppercase',
-    marginBottom: s(8),
-  },
+  bodyContent: { paddingBottom: s(20) },
+  fields: { gap: s(14), paddingTop: s(4) },
+  notes: { marginTop: s(18) },
+  sectionTitle: { fontSize: s(15), fontWeight: '600', color: colors.textSecondary, marginBottom: s(6) },
+  sectionSpaced: { marginTop: s(20) },
   destRow: {
     flexDirection: 'row',
-    gap: s(8),
+    padding: s(3),
+    borderRadius: s(12),
+    backgroundColor: colors.sectionBackground,
   },
   destChip: {
-    paddingHorizontal: s(16),
-    paddingVertical: s(10),
+    flex: 1,
+    minHeight: s(44),
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: s(8),
     borderRadius: s(10),
+  },
+  destChipSelected: { backgroundColor: colors.primary },
+  destChipText: { fontSize: s(15), fontWeight: '600', color: colors.textSecondary },
+  destChipTextSelected: { color: colors.textWhite, fontWeight: '700' },
+  dayChip: {
+    minHeight: s(44),
+    justifyContent: 'center',
+    paddingHorizontal: s(14),
+    borderRadius: s(12),
     backgroundColor: colors.sectionBackground,
+  },
+  moreToggle: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: s(12),
+    minHeight: s(56),
+    marginTop: s(18),
+    paddingVertical: s(10),
+    paddingHorizontal: s(14),
+    borderRadius: s(12),
     borderWidth: 1,
-    borderColor: 'transparent',
-  },
-  destChipSelected: {
-    backgroundColor: colors.primaryLight,
-    borderColor: colors.primary,
-  },
-  destChipDirectory: {
-    backgroundColor: colors.warningLightBg,
-    borderColor: colors.warning,
-  },
-  destChipText: {
-    fontSize: s(15),
-    fontWeight: '600',
-    color: colors.textSecondary,
-  },
-  destChipTextSelected: {
-    color: colors.primaryDark,
-  },
-  destChipTextDirectory: {
-    color: colors.warningOrangeText,
+    borderColor: colors.cardBorder,
   },
   dayChipsRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: s(8),
-    marginTop: s(10),
-  },
-  dayChip: {
-    paddingHorizontal: s(16),
-    paddingVertical: s(10),
-    borderRadius: s(20),
-    backgroundColor: colors.sectionBackground,
   },
   dayChipSelected: {
     backgroundColor: colors.primary,
@@ -580,18 +482,7 @@ const getStyles = (colors: ThemeColors, isTablet: boolean, modalWidth?: number, 
   dayChipTextSelected: {
     color: colors.textWhite,
   },
-  moreToggle: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: s(8),
-    marginTop: s(16),
-    paddingVertical: s(10),
-    paddingHorizontal: s(12),
-    borderRadius: s(10),
-    borderWidth: 1,
-    borderStyle: 'dashed',
-    borderColor: colors.cardBorder,
-  },
+  dayChipsSpaced: { marginTop: s(10) },
   moreToggleTitle: {
     fontSize: s(15),
     fontWeight: '700',
@@ -603,76 +494,13 @@ const getStyles = (colors: ThemeColors, isTablet: boolean, modalWidth?: number, 
     marginTop: s(2),
   },
   moreBody: {
-    marginBottom: s(16),
+    marginTop: s(14),
   },
   hintText: {
     fontSize: s(13),
     lineHeight: s(18),
     color: colors.textMuted,
     marginTop: s(8),
-  },
-  textInput: {
-    backgroundColor: colors.inputBackground,
-    borderRadius: s(10),
-    padding: s(12),
-    fontSize: s(17),
-    color: colors.textPrimary,
-    borderWidth: 1,
-    borderColor: colors.inputBorder,
-  },
-  productRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingVertical: s(8),
-    borderBottomWidth: 1,
-    borderBottomColor: colors.sectionBackground,
-  },
-  productLabel: {
-    fontSize: s(16),
-    color: colors.textSecondary,
-  },
-  qtyControls: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: s(12),
-  },
-  qtyBtn: {
-    width: s(32),
-    height: s(32),
-    borderRadius: s(8),
-    backgroundColor: colors.sectionBackground,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  qtyBtnPlus: {
-    backgroundColor: colors.primary,
-  },
-  qtyBtnText: {
-    fontSize: s(20),
-    fontWeight: '700',
-    color: colors.textSecondary,
-  },
-  qtyBtnPlusText: {
-    color: colors.textWhite,
-  },
-  qtyValue: {
-    fontSize: s(18),
-    fontWeight: '700',
-    color: colors.textPrimary,
-    minWidth: s(24),
-    textAlign: 'center',
-  },
-  notesInput: {
-    backgroundColor: colors.inputBackground,
-    borderRadius: s(10),
-    padding: s(12),
-    fontSize: s(16),
-    color: colors.textPrimary,
-    borderWidth: 1,
-    borderColor: colors.inputBorder,
-    textAlignVertical: 'top',
-    minHeight: s(80),
   },
   footer: {
     padding: s(16),

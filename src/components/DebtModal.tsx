@@ -16,13 +16,15 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import ModalOverlay from './ModalOverlay';
+import SheetHeader from './SheetHeader';
+import AmountEditRow from './AmountEditRow';
 import { Client, CreditMovement, Debt } from '../types';
 import { normalizePhone, getModalWidth, parseMoneyInput } from '../utils/helpers';
 import {
   buildClientIdentityIndex,
   relatedRecordBelongsToClient,
 } from '../utils/clientIdentity';
-import { formatMoney, formatShortDate } from '../utils/format';
+import { displayClientName, formatMoney, formatShortDate } from '../utils/format';
 import { buildDebtTotalWhatsAppUrl } from '../utils/debtTotalMessage';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import { useTheme } from '../theme/ThemeContext';
@@ -344,60 +346,35 @@ const DebtModal: React.FC<DebtModalProps> = ({
         style={styles.overlay}
       >
         <View style={styles.modal}>
-          {/* Header */}
-          <View style={styles.header}>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.headerTitle}>
-                {(client.name || '').toUpperCase()}
+          <SheetHeader title={displayClientName(client.name || '')} onClose={requestClose} closeDisabled={saving}>
+            {total > 0 && (
+              <Text style={styles.totalText}>
+                {t('total')}: {formatMoney(total)}
               </Text>
-              {total > 0 && (
-                <Text style={styles.totalText}>
-                  {t('total')}: {formatMoney(total)}
-                </Text>
-              )}
-              {credit > 0 && (
-                <Text style={[styles.totalText, styles.creditTotalText]}>
-                  {t('credit.balance')}: {formatMoney(credit)}
-                </Text>
-              )}
-            </View>
-            <TouchableOpacity onPress={requestClose} style={styles.closeBtn} disabled={saving}>
-              <Ionicons name="close" size={18} color={colors.textMuted} />
-            </TouchableOpacity>
-          </View>
+            )}
+            {credit > 0 && (
+              <Text style={[styles.totalText, styles.creditTotalText]}>
+                {t('credit.balance')}: {formatMoney(credit)}
+              </Text>
+            )}
+          </SheetHeader>
 
           <ScrollView style={styles.body} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
             {/* Saldo a favor y su historial */}
             {clientCredits.length > 0 && (
               <View style={styles.creditCard}>
                 {editingCredit ? (
-                  <View style={styles.editRow}>
-                    <TextInput
-                      style={styles.editInput}
-                      value={creditEditAmount}
-                      onChangeText={setCreditEditAmount}
-                      keyboardType="numeric"
-                      placeholder={t('credit.balance')}
-                      placeholderTextColor={colors.textHint}
-                      autoFocus
-                    />
-                    <TouchableOpacity
-                      onPress={handleSaveCreditEdit}
-                      style={[styles.saveEditBtn, saving && { opacity: 0.6 }]}
-                      disabled={saving}
-                    >
-                      <Text style={styles.saveEditText}>OK</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      onPress={() => {
-                        setEditingCredit(false);
-                        setCreditEditAmount('');
-                      }}
-                      style={styles.cancelEditBtn}
-                    >
-                      <Text style={styles.cancelEditText}>X</Text>
-                    </TouchableOpacity>
-                  </View>
+                  <AmountEditRow
+                    value={creditEditAmount}
+                    onChangeText={setCreditEditAmount}
+                    placeholder={t('credit.balance')}
+                    onSave={handleSaveCreditEdit}
+                    onCancel={() => {
+                      setEditingCredit(false);
+                      setCreditEditAmount('');
+                    }}
+                    saving={saving}
+                  />
                 ) : (
                   <View style={styles.debtRow}>
                     <View>
@@ -413,7 +390,7 @@ const DebtModal: React.FC<DebtModalProps> = ({
                       accessibilityRole="button"
                       accessibilityLabel={t('credit.edit')}
                     >
-                      <Ionicons name="pencil" size={16} color={colors.textMuted} />
+                      <Ionicons name="pencil" size={Math.round(18 * fontScale)} color={colors.textSecondary} />
                     </TouchableOpacity>
                   </View>
                 )}
@@ -457,33 +434,17 @@ const DebtModal: React.FC<DebtModalProps> = ({
               clientDebts.map((debt) => (
                 <View key={debt.id} style={styles.debtCard}>
                   {editingDebt === debt.id ? (
-                    <View style={styles.editRow}>
-                      <TextInput
-                        style={styles.editInput}
-                        value={editAmount}
-                        onChangeText={setEditAmount}
-                        keyboardType="numeric"
-                        placeholder={t('amount')}
-                        placeholderTextColor={colors.textHint}
-                        autoFocus
-                      />
-                      <TouchableOpacity
-                        onPress={() => handleSaveEdit(debt.id)}
-                        style={[styles.saveEditBtn, saving && { opacity: 0.6 }]}
-                        disabled={saving}
-                      >
-                        <Text style={styles.saveEditText}>OK</Text>
-                      </TouchableOpacity>
-                      <TouchableOpacity
-                        onPress={() => {
-                          setEditingDebt(null);
-                          setEditAmount('');
-                        }}
-                        style={styles.cancelEditBtn}
-                      >
-                        <Text style={styles.cancelEditText}>X</Text>
-                      </TouchableOpacity>
-                    </View>
+                    <AmountEditRow
+                      value={editAmount}
+                      onChangeText={setEditAmount}
+                      placeholder={t('amount')}
+                      onSave={() => handleSaveEdit(debt.id)}
+                      onCancel={() => {
+                        setEditingDebt(null);
+                        setEditAmount('');
+                      }}
+                      saving={saving}
+                    />
                   ) : (
                     <View style={styles.debtRow}>
                       <View>
@@ -501,8 +462,10 @@ const DebtModal: React.FC<DebtModalProps> = ({
                             setEditAmount(String(debt.amount || ''));
                           }}
                           style={styles.debtActionBtn}
+                          accessibilityRole="button"
+                          accessibilityLabel={t('debtsSheet.editDebt')}
                         >
-                          <Ionicons name="pencil" size={16} color={colors.textMuted} />
+                          <Ionicons name="pencil" size={Math.round(18 * fontScale)} color={colors.textSecondary} />
                         </TouchableOpacity>
                         <TouchableOpacity
                           onPress={() => handlePaid(debt)}
@@ -543,16 +506,18 @@ const DebtModal: React.FC<DebtModalProps> = ({
                   onPress={sendDebtTotal}
                   style={styles.whatsappBtn}
                 >
+                  <Ionicons name="logo-whatsapp" size={Math.round(20 * fontScale)} color={colors.successText} />
                   <Text style={styles.whatsappBtnText}>
-                    <Ionicons name="chatbubble" size={16} /> {t('debtModal.sendTotal', { amount: formatMoney(total) })}
+                    {t('debtModal.sendTotal', { amount: formatMoney(total) })}
                   </Text>
                 </TouchableOpacity>
                 <TouchableOpacity
                   onPress={sendDebtReminder}
                   style={[styles.whatsappBtn, styles.whatsappBtnSecondary]}
                 >
+                  <Ionicons name="notifications-outline" size={Math.round(20 * fontScale)} color={colors.textSecondary} />
                   <Text style={styles.whatsappBtnSecondaryText}>
-                    <Ionicons name="chatbubble" size={16} /> {t('debtModal.sendReminder')}
+                    {t('debtModal.sendReminder')}
                   </Text>
                 </TouchableOpacity>
               </View>
@@ -641,19 +606,6 @@ const getStyles = (colors: ThemeColors, isTablet: boolean, modalWidth?: number, 
     alignSelf: 'center' as const,
     width: isTablet ? modalWidth : ('100%' as const),
   },
-  header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    padding: s(16),
-    borderBottomWidth: 1,
-    borderBottomColor: colors.cardBorder,
-  },
-  headerTitle: {
-    fontSize: s(18),
-    fontWeight: '700',
-    color: colors.textPrimary,
-  },
   totalText: {
     fontSize: s(22),
     fontWeight: '800',
@@ -682,8 +634,8 @@ const getStyles = (colors: ThemeColors, isTablet: boolean, modalWidth?: number, 
     color: colors.successText,
   },
   settleBtn: {
-    backgroundColor: colors.success,
-    paddingVertical: s(10),
+    backgroundColor: colors.successDark,
+    paddingVertical: s(13),
     borderRadius: s(10),
     alignItems: 'center',
     marginTop: s(10),
@@ -694,10 +646,9 @@ const getStyles = (colors: ThemeColors, isTablet: boolean, modalWidth?: number, 
     fontSize: s(15),
   },
   historyTitle: {
-    fontSize: s(12),
+    fontSize: s(14),
     fontWeight: '700',
     color: colors.textMuted,
-    textTransform: 'uppercase',
     marginTop: s(12),
     marginBottom: s(2),
   },
@@ -737,21 +688,20 @@ const getStyles = (colors: ThemeColors, isTablet: boolean, modalWidth?: number, 
   },
   modeRow: {
     flexDirection: 'row',
-    gap: s(8),
-    marginBottom: s(10),
+    padding: s(3),
+    marginBottom: s(12),
+    borderRadius: s(12),
+    backgroundColor: colors.sectionBackground,
   },
   modeChip: {
     flex: 1,
-    minHeight: s(36),
+    minHeight: s(44),
     justifyContent: 'center',
     alignItems: 'center',
     borderRadius: s(10),
-    backgroundColor: colors.sectionBackground,
     paddingHorizontal: s(8),
   },
-  modeChipActive: {
-    backgroundColor: colors.primaryLight,
-  },
+  modeChipActive: { backgroundColor: colors.primaryLight },
   modeChipText: {
     fontSize: s(14),
     fontWeight: '700',
@@ -767,34 +717,32 @@ const getStyles = (colors: ThemeColors, isTablet: boolean, modalWidth?: number, 
     marginBottom: s(8),
   },
   addBtnDeposit: {
-    backgroundColor: colors.success,
+    backgroundColor: colors.successDark,
   },
   addBtnUse: {
     backgroundColor: colors.primary,
   },
-  closeBtn: {
-    width: s(32),
-    height: s(32),
-    borderRadius: s(16),
-    backgroundColor: colors.sectionBackground,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  closeBtnText: {
-    fontSize: s(18),
-    color: colors.textMuted,
-  },
   body: {
-    padding: s(16),
+    paddingHorizontal: s(16),
+    paddingBottom: s(12),
   },
   debtCard: {
-    backgroundColor: colors.dangerLight,
-    borderRadius: s(12),
+    borderRadius: s(14),
+    borderWidth: 1,
+    borderColor: colors.cardBorder,
+    backgroundColor: colors.card,
     padding: s(12),
     marginBottom: s(8),
-    borderWidth: 1,
-    borderColor: colors.dangerBorder,
   },
+  debtActionBtn: {
+    minWidth: s(44),
+    height: s(44),
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: s(12),
+    backgroundColor: colors.sectionBackground,
+  },
+  paidBtn: { backgroundColor: colors.successDark, paddingHorizontal: s(16) },
   debtRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -807,76 +755,30 @@ const getStyles = (colors: ThemeColors, isTablet: boolean, modalWidth?: number, 
   },
   debtDate: {
     fontSize: s(13),
-    color: colors.textHint,
+    color: colors.textMuted,
     marginTop: s(2),
   },
   debtActions: {
     flexDirection: 'row',
     gap: s(8),
   },
-  debtActionBtn: {
-    padding: s(8),
-    borderRadius: s(8),
-  },
-  paidBtn: {
-    backgroundColor: colors.success,
-    paddingHorizontal: s(12),
-  },
   paidBtnText: {
     color: colors.textWhite,
     fontWeight: '700',
     fontSize: s(15),
   },
-  editRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: s(8),
-  },
-  editInput: {
-    flex: 1,
-    backgroundColor: colors.card,
-    borderRadius: s(8),
-    padding: s(10),
-    fontSize: s(18),
-    fontWeight: '700',
-    color: colors.textPrimary,
-    borderWidth: 1,
-    borderColor: colors.textDisabled,
-  },
-  saveEditBtn: {
-    backgroundColor: colors.primary,
-    paddingHorizontal: s(14),
-    paddingVertical: s(10),
-    borderRadius: s(8),
-  },
-  saveEditText: {
-    color: colors.textWhite,
-    fontWeight: '700',
-  },
-  cancelEditBtn: {
-    paddingHorizontal: s(10),
-    paddingVertical: s(10),
-  },
-  cancelEditText: {
-    color: colors.textMuted,
-    fontWeight: '700',
-  },
   emptyState: {
     alignItems: 'center',
     paddingVertical: s(20),
-  },
-  emptyEmoji: {
-    fontSize: s(40),
-    marginBottom: s(8),
   },
   emptyText: {
     fontSize: s(16),
     color: colors.textHint,
   },
   payAllBtn: {
-    backgroundColor: colors.success,
-    paddingVertical: s(12),
-    borderRadius: s(10),
+    backgroundColor: colors.successDark,
+    paddingVertical: s(14),
+    borderRadius: s(12),
     alignItems: 'center',
     marginTop: s(16),
   },
@@ -890,15 +792,20 @@ const getStyles = (colors: ThemeColors, isTablet: boolean, modalWidth?: number, 
     gap: s(8),
   },
   whatsappBtn: {
-    backgroundColor: '#25D366',
-    paddingVertical: s(12),
-    borderRadius: s(10),
+    flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
+    gap: s(8),
+    minHeight: s(48),
+    paddingHorizontal: s(12),
+    borderRadius: s(12),
+    backgroundColor: colors.successLighter,
   },
   whatsappBtnText: {
-    color: colors.textWhite,
+    color: colors.successText,
     fontWeight: '700',
     fontSize: s(16),
+    flexShrink: 1,
   },
   whatsappBtnSecondary: {
     backgroundColor: colors.sectionBackground,
@@ -926,7 +833,7 @@ const getStyles = (colors: ThemeColors, isTablet: boolean, modalWidth?: number, 
   amountInput: {
     flex: 1,
     backgroundColor: colors.inputBackground,
-    borderRadius: s(10),
+    borderRadius: s(12),
     padding: s(12),
     fontSize: s(18),
     fontWeight: '700',
@@ -937,8 +844,9 @@ const getStyles = (colors: ThemeColors, isTablet: boolean, modalWidth?: number, 
   addBtn: {
     backgroundColor: colors.danger,
     paddingHorizontal: s(20),
-    paddingVertical: s(12),
-    borderRadius: s(10),
+    minHeight: s(48),
+    justifyContent: 'center',
+    borderRadius: s(12),
   },
   addBtnDisabled: {
     opacity: 0.6,

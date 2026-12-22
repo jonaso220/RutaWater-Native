@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { View, Text, TextInput, TouchableOpacity, StyleSheet, KeyboardTypeOptions } from 'react-native';
+import { View, TextInput, TouchableOpacity, StyleSheet, KeyboardTypeOptions } from 'react-native';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import { useTranslation } from 'react-i18next';
 import { useTheme } from '../theme/ThemeContext';
@@ -47,8 +47,14 @@ const ClientBillingInfoEditor: React.FC<ClientBillingInfoEditorProps> = ({ value
             textContentType={field.key === 'email' ? 'emailAddress' : field.key === 'businessName' ? 'organizationName' : 'none'}
           />
           {value[field.key].length > 0 && (
-            <TouchableOpacity onPress={() => onChange({ ...value, [field.key]: '' })} style={styles.clearBtn}>
-              <Text style={styles.clearBtnText}>✕</Text>
+            <TouchableOpacity
+              onPress={() => onChange({ ...value, [field.key]: '' })}
+              style={styles.clearBtn}
+              hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+              accessibilityRole="button"
+              accessibilityLabel={`${t('clearField')}: ${field.placeholder}`}
+            >
+              <Ionicons name="close-circle" size={Math.round(20 * fontScale)} color={colors.textHint} />
             </TouchableOpacity>
           )}
         </View>
@@ -80,10 +86,6 @@ const getStyles = (colors: ThemeColors, scale: number) => {
     },
     clearBtn: {
       padding: s(6),
-    },
-    clearBtnText: {
-      fontSize: s(16),
-      color: colors.textHint,
     },
   });
 };

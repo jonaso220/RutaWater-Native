@@ -18,6 +18,7 @@ import { ThemeColors } from '../theme/colors';
 import { useLayout } from '../hooks/useLayout';
 import { getModalWidth } from '../utils/helpers';
 import ModalOverlay from './ModalOverlay';
+import SheetHeader from './SheetHeader';
 import NoteLinkChips from './NoteLinkChips';
 
 interface ClientNotesModalProps {
@@ -78,7 +79,15 @@ const ClientNotesModal: React.FC<ClientNotesModalProps> = ({
   };
 
   const requestClose = () => {
-    if (!savingRef.current) onClose();
+    if (savingRef.current) return;
+    if (notes === (client.notes || '')) {
+      onClose();
+      return;
+    }
+    Alert.alert(t('editModal.discardTitle'), t('editModal.discardMsg'), [
+      { text: t('editModal.keepEditing'), style: 'cancel' },
+      { text: t('editModal.discard'), style: 'destructive', onPress: onClose },
+    ]);
   };
 
   return (
@@ -88,27 +97,18 @@ const ClientNotesModal: React.FC<ClientNotesModalProps> = ({
         style={styles.overlay}
       >
         <View style={styles.modal}>
-          <View style={styles.header}>
-            <View style={styles.headerCopy}>
-              <Text style={styles.eyebrow}>{t('clientNotesModal.eyebrow')}</Text>
-              <Text style={styles.title} numberOfLines={1}>{client.name}</Text>
-            </View>
-            <TouchableOpacity
-              onPress={requestClose}
-              disabled={saving}
-              style={styles.closeButton}
-              accessibilityRole="button"
-              accessibilityLabel={t('close')}
-            >
-              <Ionicons name="close" size={22} color={colors.textMuted} />
-            </TouchableOpacity>
-          </View>
+          <SheetHeader
+            title={client.name}
+            subtitle={t('clientNotesModal.eyebrow')}
+            onClose={requestClose}
+            closeDisabled={saving}
+          />
 
           <View style={styles.body}>
-            <Text style={styles.label}>{t('clientNotesModal.label')}</Text>
             <View style={styles.inputContainer}>
               <TextInput
                 ref={inputRef}
+                accessibilityLabel={t('clientNotesModal.label')}
                 style={styles.input}
                 value={notes}
                 onChangeText={setNotes}
@@ -124,6 +124,7 @@ const ClientNotesModal: React.FC<ClientNotesModalProps> = ({
                   onPress={() => setNotes('')}
                   disabled={saving}
                   style={styles.clearButton}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                   accessibilityRole="button"
                   accessibilityLabel={t('clientNotesModal.clear')}
                 >
@@ -169,42 +170,7 @@ const getStyles = (colors: ThemeColors, modalWidth: number | undefined, scale: n
       borderWidth: 1,
       borderColor: colors.cardBorder,
     },
-    header: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      paddingHorizontal: s(16),
-      paddingVertical: s(14),
-      borderBottomWidth: 1,
-      borderBottomColor: colors.cardBorder,
-    },
-    headerCopy: { flex: 1 },
-    eyebrow: {
-      color: colors.warningDark,
-      fontSize: s(12),
-      fontWeight: '800',
-      textTransform: 'uppercase',
-      marginBottom: s(2),
-    },
-    title: {
-      color: colors.textPrimary,
-      fontSize: s(18),
-      fontWeight: '800',
-    },
-    closeButton: {
-      width: s(34),
-      height: s(34),
-      borderRadius: s(17),
-      justifyContent: 'center',
-      alignItems: 'center',
-      backgroundColor: colors.sectionBackground,
-    },
-    body: { padding: s(16) },
-    label: {
-      color: colors.textMuted,
-      fontSize: s(13),
-      fontWeight: '700',
-      marginBottom: s(8),
-    },
+    body: { padding: s(16), paddingTop: s(4) },
     inputContainer: {
       minHeight: s(150),
       borderRadius: s(14),

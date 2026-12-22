@@ -3,7 +3,6 @@ import {
   View,
   Text,
   TouchableOpacity,
-  TextInput,
   StyleSheet,
   KeyboardAvoidingView,
   Platform,
@@ -14,6 +13,8 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import ModalOverlay from './ModalOverlay';
+import SheetHeader from './SheetHeader';
+import FormField from './FormField';
 import DateTimePicker, { DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import { useTranslation } from 'react-i18next';
@@ -51,7 +52,7 @@ const NoteModal: React.FC<NoteModalProps> = ({ visible, note, onSave, onClose })
   const [pickerDate, setPickerDate] = useState(new Date());
   const [date, setDate] = useState(toLocalDateString(new Date()));
   const [freq, setFreq] = useState<NoteFrequency>('once');
-  const [showAndroidPicker, setShowAndroidPicker] = useState(false);
+  const [showPicker, setShowPicker] = useState(false);
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
 
@@ -64,7 +65,7 @@ const NoteModal: React.FC<NoteModalProps> = ({ visible, note, onSave, onClose })
     setDate(initialDate);
     setPickerDate(isNaN(parsedDate.getTime()) ? new Date() : parsedDate);
     setFreq(note?.freq && note.freq !== 'on_demand' ? note.freq : 'once');
-    setShowAndroidPicker(false);
+    setShowPicker(false);
     setSaving(false);
     savingRef.current = false;
   }, [visible, note?.id, note?.notes, note?.specificDate, note?.freq, note?.visitDay]);
@@ -80,10 +81,8 @@ const NoteModal: React.FC<NoteModalProps> = ({ visible, note, onSave, onClose })
   };
 
   const onDateChange = (event: DateTimePickerEvent, selectedDate?: Date) => {
-    // On Android, dismiss the picker on any event (set or dismissed)
-    if (Platform.OS === 'android') {
-      setShowAndroidPicker(false);
-    }
+    // Se cierra al elegir la fecha; en Android, también al cancelar.
+    setShowPicker(false);
     if (event.type === 'dismissed') return;
     if (selectedDate) {
       setPickerDate(selectedDate);
@@ -140,20 +139,11 @@ const NoteModal: React.FC<NoteModalProps> = ({ visible, note, onSave, onClose })
       >
         <TouchableWithoutFeedback onPress={Keyboard.dismiss} accessible={false}>
           <View style={styles.modal}>
-            <View style={styles.header}>
-              <Text style={styles.headerTitle}>
-                {note ? t('noteModal.editTitle') : t('noteModal.title')}
-              </Text>
-              <TouchableOpacity
-                onPress={handleClose}
-                style={styles.closeBtn}
-                disabled={saving}
-                accessibilityRole="button"
-                accessibilityLabel={t('close')}
-              >
-                <Text style={styles.closeBtnText}>✕</Text>
-              </TouchableOpacity>
-            </View>
+            <SheetHeader
+              title={note ? t('noteModal.editTitle') : t('noteModal.title')}
+              onClose={handleClose}
+              closeDisabled={saving}
+            />
 
             <ScrollView
               style={styles.scrollBody}
@@ -161,31 +151,18 @@ const NoteModal: React.FC<NoteModalProps> = ({ visible, note, onSave, onClose })
               keyboardShouldPersistTaps="handled"
               showsVerticalScrollIndicator={false}
             >
-              <Text style={styles.label}>{t('noteModal.noteLabel')}</Text>
-              <View style={[styles.notesInput, { position: 'relative' }]}>
-                <TextInput
-                  style={{ flex: 1, fontSize: 16, color: colors.textPrimary, padding: 0, textAlignVertical: 'top', minHeight: 70 }}
-                  value={notes}
-                  onChangeText={setNotes}
-                  placeholder={t('noteModal.notePlaceholder')}
-                  placeholderTextColor={colors.textHint}
-                  multiline
-                  numberOfLines={3}
-                  blurOnSubmit
-                  returnKeyType="done"
-                  onSubmitEditing={Keyboard.dismiss}
-                />
-                {notes.length > 0 && (
-                  <TouchableOpacity
-                    onPress={() => setNotes('')}
-                    style={{ position: 'absolute', top: 4, right: 4, padding: 10 }}
-                  >
-                    <Text style={{ fontSize: 16, color: colors.textHint }}>✕</Text>
-                  </TouchableOpacity>
-                )}
-              </View>
+              <FormField
+                label={t('noteModal.noteLabel')}
+                value={notes}
+                onChangeText={setNotes}
+                placeholder={t('noteModal.notePlaceholder')}
+                multiline
+                blurOnSubmit
+                returnKeyType="done"
+                onSubmitEditing={Keyboard.dismiss}
+              />
 
-              <Text style={[styles.label, { marginTop: 16 }]}>
+              <Text style={[styles.label, styles.labelSpaced]}>
                 {t('noteModal.frequencyLabel')}
               </Text>
               <View style={styles.freqGrid}>
@@ -194,6 +171,8 @@ const NoteModal: React.FC<NoteModalProps> = ({ visible, note, onSave, onClose })
                     key={key}
                     onPress={() => setFreq(key)}
                     style={[styles.freqChip, freq === key && styles.freqChipSelected]}
+                    accessibilityRole="radio"
+                    accessibilityState={{ selected: freq === key }}
                   >
                     <Text style={[styles.freqChipText, freq === key && styles.freqChipTextSelected]}>
                       {getFreqLabel(key)}
@@ -202,26 +181,31 @@ const NoteModal: React.FC<NoteModalProps> = ({ visible, note, onSave, onClose })
                 ))}
               </View>
 
-              <Text style={[styles.label, { marginTop: 16 }]}>
+              <Text style={[styles.label, styles.labelSpaced]}>
                 {freq === 'once' ? t('noteModal.dateLabel') : t('noteModal.startDateLabel')}
               </Text>
-              {date ? (
-                <TouchableOpacity
-                  style={styles.selectedDateRow}
-                  onPress={() => Platform.OS === 'android' && setShowAndroidPicker(true)}
-                  activeOpacity={Platform.OS === 'android' ? 0.6 : 1}
-                >
-                  <Text style={styles.selectedDateText}>
-                    <Ionicons name="calendar" size={17} /> {formatDisplayDate(date)}
-                  </Text>
-                  {Platform.OS === 'android' && (
-                    <Text style={[styles.selectedDateHint, { color: colors.textMuted }]}>
-                      {t('noteModal.tapToChange')}
-                    </Text>
-                  )}
-                </TouchableOpacity>
-              ) : null}
-              {Platform.OS === 'ios' ? (
+              <TouchableOpacity
+                style={styles.dateRow}
+                onPress={() => {
+                  Keyboard.dismiss();
+                  setShowPicker((open) => Platform.OS === 'android' || !open);
+                }}
+                activeOpacity={0.6}
+                accessibilityRole="button"
+                accessibilityState={{ expanded: showPicker }}
+                accessibilityHint={t('noteModal.tapToChange')}
+              >
+                <Ionicons name="calendar-outline" size={Math.round(20 * fontScale)} color={colors.primary} />
+                <Text style={styles.dateText}>
+                  {date ? formatDisplayDate(date) : t('noteModal.selectDate')}
+                </Text>
+                <Ionicons
+                  name={showPicker ? 'chevron-up' : 'chevron-down'}
+                  size={Math.round(18 * fontScale)}
+                  color={colors.textHint}
+                />
+              </TouchableOpacity>
+              {showPicker && (Platform.OS === 'ios' ? (
                 <View style={styles.datePickerWrapper}>
                   <DateTimePicker
                     value={pickerDate}
@@ -235,26 +219,14 @@ const NoteModal: React.FC<NoteModalProps> = ({ visible, note, onSave, onClose })
                   />
                 </View>
               ) : (
-                <>
-                  {!date && (
-                    <TouchableOpacity
-                      style={styles.datePickerBtn}
-                      onPress={() => setShowAndroidPicker(true)}
-                    >
-                      <Text style={styles.datePickerBtnText}><Ionicons name="calendar" size={17} /> {t('noteModal.selectDate')}</Text>
-                    </TouchableOpacity>
-                  )}
-                  {showAndroidPicker && (
-                    <DateTimePicker
-                      value={pickerDate}
-                      mode="date"
-                      display="default"
-                      onChange={onDateChange}
-                      minimumDate={new Date()}
-                    />
-                  )}
-                </>
-              )}
+                <DateTimePicker
+                  value={pickerDate}
+                  mode="date"
+                  display="default"
+                  onChange={onDateChange}
+                  minimumDate={new Date()}
+                />
+              ))}
             </ScrollView>
 
             <View style={styles.footer}>
@@ -298,92 +270,46 @@ const getStyles = (colors: ThemeColors, isTablet: boolean, modalWidth?: number, 
     width: isTablet ? modalWidth : ('100%' as const),
     overflow: 'hidden' as const,
   },
-  header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    padding: s(16),
-    borderBottomWidth: 1,
-    borderBottomColor: colors.cardBorder,
-  },
-  headerTitle: {
-    fontSize: s(20),
-    fontWeight: '700',
-    color: colors.textPrimary,
-  },
-  closeBtn: {
-    width: s(32),
-    height: s(32),
-    borderRadius: s(16),
-    backgroundColor: colors.sectionBackground,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  closeBtnText: { fontSize: s(18), color: colors.textMuted },
   scrollBody: {
     flexGrow: 0,
   },
   bodyContent: {
     padding: s(16),
-    paddingBottom: s(8),
+    paddingTop: s(4),
   },
   label: {
     fontSize: s(15),
-    fontWeight: '700',
-    color: colors.textMuted,
-    textTransform: 'uppercase',
-    marginBottom: s(8),
+    fontWeight: '600',
+    color: colors.textSecondary,
+    marginBottom: s(6),
   },
-  notesInput: {
-    backgroundColor: colors.warningAmberBg,
-    borderRadius: s(10),
-    padding: s(12),
-    fontSize: s(16),
-    color: colors.textPrimary,
+  labelSpaced: { marginTop: s(18) },
+  freqChip: {
+    minHeight: s(44),
+    justifyContent: 'center',
+    paddingHorizontal: s(14),
+    borderRadius: s(12),
+    backgroundColor: colors.sectionBackground,
+  },
+  freqChipSelected: { backgroundColor: colors.primary },
+  freqChipText: { fontSize: s(15), fontWeight: '600', color: colors.textSecondary },
+  freqChipTextSelected: { color: colors.textWhite, fontWeight: '700' },
+  dateRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: s(10),
+    minHeight: s(48),
+    paddingHorizontal: s(14),
+    borderRadius: s(12),
     borderWidth: 1,
-    borderColor: colors.warningAmberBorder,
-    textAlignVertical: 'top',
-    minHeight: s(80),
+    borderColor: colors.inputBorder,
+    backgroundColor: colors.inputBackground,
   },
+  dateText: { flex: 1, fontSize: s(17), fontWeight: '600', color: colors.textPrimary },
   freqGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: s(8),
-  },
-  freqChip: {
-    backgroundColor: colors.sectionBackground,
-    borderRadius: s(18),
-    borderWidth: 1,
-    borderColor: colors.cardBorder,
-    paddingHorizontal: s(13),
-    paddingVertical: s(9),
-  },
-  freqChipSelected: {
-    backgroundColor: colors.warningAmberBg,
-    borderColor: colors.warningAmber,
-  },
-  freqChipText: {
-    color: colors.textMuted,
-    fontSize: s(14),
-    fontWeight: '600',
-  },
-  freqChipTextSelected: {
-    color: colors.warningAmber,
-    fontWeight: '700',
-  },
-  selectedDateRow: {
-    backgroundColor: colors.primaryLighter,
-    borderRadius: s(10),
-    padding: s(10),
-    marginBottom: s(8),
-    borderWidth: 1,
-    borderColor: colors.primaryInactiveBorder,
-  },
-  selectedDateText: {
-    fontSize: s(17),
-    fontWeight: '700',
-    color: colors.primaryDark,
-    textAlign: 'center',
   },
   datePicker: {
     height: 350,
@@ -393,31 +319,13 @@ const getStyles = (colors: ThemeColors, isTablet: boolean, modalWidth?: number, 
     width: 330,
     overflow: 'hidden' as const,
   },
-  selectedDateHint: {
-    fontSize: s(13),
-    marginTop: s(2),
-    textAlign: 'center',
-  },
-  datePickerBtn: {
-    backgroundColor: colors.primaryLighter,
-    borderRadius: s(10),
-    padding: s(14),
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: colors.primaryInactiveBorder,
-  },
-  datePickerBtnText: {
-    fontSize: s(17),
-    fontWeight: '600',
-    color: colors.primaryDark,
-  },
   footer: {
     padding: s(16),
     borderTopWidth: 1,
     borderTopColor: colors.cardBorder,
   },
   saveBtn: {
-    backgroundColor: colors.warningAmber,
+    backgroundColor: colors.primary,
     paddingVertical: s(14),
     borderRadius: s(12),
     alignItems: 'center',

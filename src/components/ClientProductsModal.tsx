@@ -8,7 +8,6 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
-import Ionicons from 'react-native-vector-icons/Ionicons';
 import { useTranslation } from 'react-i18next';
 import { Client } from '../types';
 import { useProducts } from '../stores/productCatalogStore';
@@ -19,7 +18,8 @@ import { getModalWidth } from '../utils/helpers';
 import { getClientProductsForDay, hasSeparateDays, productsUpdateForDay } from '../utils/clientDays';
 import { getDayLabel } from '../constants/products';
 import ModalOverlay from './ModalOverlay';
-import { ProductLabel } from './ProductIcon';
+import SheetHeader from './SheetHeader';
+import ProductQuantityRow from './ProductQuantityRow';
 
 interface ClientProductsModalProps {
   visible: boolean;
@@ -106,57 +106,23 @@ const ClientProductsModal: React.FC<ClientProductsModalProps> = ({
     <ModalOverlay visible={visible} onClose={requestClose}>
       <View style={styles.overlay}>
         <View style={styles.modal}>
-          <View style={styles.header}>
-            <View style={styles.headerCopy}>
-              <Text style={styles.eyebrow}>
-                {t('editModal.products')}
-                {day && hasSeparateDays(client) ? ` · ${getDayLabel(day)}` : ''}
-              </Text>
-              <Text style={styles.title} numberOfLines={1}>{client.name}</Text>
-            </View>
-            <TouchableOpacity
-              onPress={requestClose}
-              disabled={saving}
-              style={styles.closeButton}
-              accessibilityRole="button"
-              accessibilityLabel={t('close')}
-            >
-              <Ionicons name="close" size={22} color={colors.textMuted} />
-            </TouchableOpacity>
-          </View>
+          <SheetHeader
+            title={client.name}
+            subtitle={`${t('editModal.products')}${day && hasSeparateDays(client) ? ` · ${getDayLabel(day)}` : ''}`}
+            onClose={requestClose}
+            closeDisabled={saving}
+          />
 
           <ScrollView style={styles.body} showsVerticalScrollIndicator={false}>
             {productsCatalog.map((product) => (
-              <View key={product.id} style={styles.productRow}>
-                <ProductLabel
-                  value={product.emoji}
-                  label={product.label}
-                  size={Math.round(18 * fontScale)}
-                  style={styles.productLabel}
-                  containerStyle={styles.productLabelContainer}
-                />
-                <View style={styles.quantityControls}>
-                  <TouchableOpacity
-                    onPress={() => adjustQuantity(product.id, -1)}
-                    disabled={saving}
-                    style={styles.quantityButton}
-                    accessibilityRole="button"
-                    accessibilityLabel={`${product.label}: -1`}
-                  >
-                    <Ionicons name="remove" size={19} color={colors.textSecondary} />
-                  </TouchableOpacity>
-                  <Text style={styles.quantityValue}>{products[product.id] || 0}</Text>
-                  <TouchableOpacity
-                    onPress={() => adjustQuantity(product.id, 1)}
-                    disabled={saving}
-                    style={[styles.quantityButton, styles.quantityButtonAdd]}
-                    accessibilityRole="button"
-                    accessibilityLabel={`${product.label}: +1`}
-                  >
-                    <Ionicons name="add" size={19} color={colors.textWhite} />
-                  </TouchableOpacity>
-                </View>
-              </View>
+              <ProductQuantityRow
+                key={product.id}
+                icon={product.emoji}
+                label={product.label}
+                quantity={products[product.id] || 0}
+                onAdjust={(delta) => adjustQuantity(product.id, delta)}
+                disabled={saving}
+              />
             ))}
           </ScrollView>
 
@@ -196,76 +162,7 @@ const getStyles = (colors: ThemeColors, isTablet: boolean, modalWidth: number | 
       borderWidth: 1,
       borderColor: colors.cardBorder,
     },
-    header: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      paddingHorizontal: s(16),
-      paddingVertical: s(14),
-      borderBottomWidth: 1,
-      borderBottomColor: colors.cardBorder,
-    },
-    headerCopy: { flex: 1 },
-    eyebrow: {
-      color: colors.primary,
-      fontSize: s(12),
-      fontWeight: '800',
-      textTransform: 'uppercase',
-      marginBottom: s(2),
-    },
-    title: {
-      color: colors.textPrimary,
-      fontSize: s(18),
-      fontWeight: '800',
-    },
-    closeButton: {
-      width: s(34),
-      height: s(34),
-      borderRadius: s(17),
-      justifyContent: 'center',
-      alignItems: 'center',
-      backgroundColor: colors.sectionBackground,
-    },
-    body: { paddingHorizontal: s(16) },
-    productRow: {
-      minHeight: s(54),
-      flexDirection: 'row',
-      justifyContent: 'space-between',
-      alignItems: 'center',
-      borderBottomWidth: 1,
-      borderBottomColor: colors.sectionBackground,
-      gap: s(12),
-    },
-    productLabelContainer: {
-      flex: 1,
-      minWidth: 0,
-    },
-    productLabel: {
-      flexShrink: 1,
-      fontSize: s(15),
-      color: colors.textSecondary,
-    },
-    quantityControls: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      flexShrink: 0,
-      gap: s(10),
-    },
-    quantityButton: {
-      width: s(34),
-      height: s(34),
-      borderRadius: s(10),
-      justifyContent: 'center',
-      alignItems: 'center',
-      backgroundColor: colors.sectionBackground,
-    },
-    quantityButtonAdd: { backgroundColor: colors.primary },
-    quantityValue: {
-      minWidth: s(24),
-      textAlign: 'center',
-      color: colors.textPrimary,
-      fontSize: s(17),
-      fontWeight: '800',
-    },
+    body: { paddingHorizontal: s(8), paddingBottom: s(8) },
     footer: {
       padding: s(16),
       borderTopWidth: 1,

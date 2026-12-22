@@ -12,6 +12,7 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import ModalOverlay from './ModalOverlay';
+import SheetHeader from './SheetHeader';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import { useTranslation } from 'react-i18next';
 import { useTheme } from '../theme/ThemeContext';
@@ -228,12 +229,11 @@ const ProfilesModal: React.FC<ProfilesModalProps> = ({ visible, onClose, mode = 
         style={styles.overlay}
       >
         <View style={styles.modal}>
-          <View style={styles.header}>
-            <Text style={styles.headerTitle}>{t('settings.profilesTitle')}</Text>
-            <TouchableOpacity onPress={handleRequestClose} style={styles.closeBtn} disabled={!!savingAction}>
-              <Text style={styles.closeBtnText}>✕</Text>
-            </TouchableOpacity>
-          </View>
+          <SheetHeader
+            title={t('settings.profilesTitle')}
+            onClose={handleRequestClose}
+            closeDisabled={!!savingAction}
+          />
 
           <ScrollView style={styles.body} keyboardShouldPersistTaps="handled">
             <Text style={styles.subtitle}>{t('settings.profilesSubtitle')}</Text>
@@ -387,8 +387,11 @@ const ProfilesModal: React.FC<ProfilesModalProps> = ({ visible, onClose, mode = 
                     onPress={handleRequestCloseShare}
                     style={styles.closeBtn}
                     disabled={!!savingAction}
+                    hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
+                    accessibilityRole="button"
+                    accessibilityLabel={t('close')}
                   >
-                    <Text style={styles.closeBtnText}>✕</Text>
+                    <Ionicons name="close" size={Math.round(20 * fontScale)} color={colors.textMuted} />
                   </TouchableOpacity>
                 </View>
                 <ScrollView style={{ maxHeight: 360 }} keyboardShouldPersistTaps="handled">
@@ -469,25 +472,15 @@ const getStyles = (colors: ThemeColors, isTablet: boolean, modalWidth?: number, 
       alignSelf: 'center',
       width: isTablet ? modalWidth : '100%',
     },
-    header: {
-      flexDirection: 'row',
-      justifyContent: 'space-between',
-      alignItems: 'center',
-      padding: s(16),
-      borderBottomWidth: 1,
-      borderBottomColor: colors.cardBorder,
-    },
-    headerTitle: { fontSize: s(20), fontWeight: '700', color: colors.textPrimary },
     closeBtn: {
-      width: s(32),
-      height: s(32),
-      borderRadius: s(16),
+      width: s(36),
+      height: s(36),
+      borderRadius: s(18),
       backgroundColor: colors.sectionBackground,
       justifyContent: 'center',
       alignItems: 'center',
     },
-    closeBtnText: { fontSize: s(18), color: colors.textMuted },
-    body: { padding: s(16) },
+    body: { paddingHorizontal: s(16), paddingBottom: s(12) },
     subtitle: { fontSize: s(14), color: colors.textMuted, marginBottom: s(14) },
     row: {
       flexDirection: 'row',
@@ -506,14 +499,11 @@ const getStyles = (colors: ThemeColors, isTablet: boolean, modalWidth?: number, 
       paddingVertical: s(14),
       paddingHorizontal: s(14),
       borderRadius: s(12),
-      borderWidth: 1,
-      borderColor: colors.cardBorder,
-      backgroundColor: colors.sectionBackground,
+        backgroundColor: colors.sectionBackground,
       marginBottom: s(8),
     },
     quickRowActive: {
-      borderColor: colors.primary,
-      backgroundColor: colors.primaryLighter,
+            backgroundColor: colors.primaryLighter,
     },
     quickName: { flex: 1, fontSize: s(17), fontWeight: '600', color: colors.textPrimary },
     quickNameActive: { color: colors.primaryDark },
@@ -521,21 +511,21 @@ const getStyles = (colors: ThemeColors, isTablet: boolean, modalWidth?: number, 
       flex: 1,
       fontSize: s(16),
       color: colors.textPrimary,
+      minHeight: s(44),
       paddingVertical: s(8),
       paddingHorizontal: s(10),
       backgroundColor: colors.inputBackground,
-      borderRadius: s(8),
+      borderRadius: s(12),
       borderWidth: 1,
       borderColor: colors.inputBorder,
     },
     nameInputLocked: { opacity: 0.6 },
-    iconBtn: { padding: s(6) },
+    iconBtn: { width: s(44), height: s(44), alignItems: 'center', justifyContent: 'center' },
     addTitle: {
       fontSize: s(15),
       fontWeight: '700',
       color: colors.textMuted,
-      textTransform: 'uppercase',
-      marginTop: s(22),
+        marginTop: s(22),
       marginBottom: s(10),
     },
     addRow: { flexDirection: 'row', alignItems: 'center', gap: s(8) },
@@ -543,10 +533,11 @@ const getStyles = (colors: ThemeColors, isTablet: boolean, modalWidth?: number, 
       flex: 1,
       fontSize: s(16),
       color: colors.textPrimary,
+      minHeight: s(48),
       paddingVertical: s(8),
       paddingHorizontal: s(10),
       backgroundColor: colors.inputBackground,
-      borderRadius: s(8),
+      borderRadius: s(12),
       borderWidth: 1,
       borderColor: colors.inputBorder,
     },
@@ -556,9 +547,9 @@ const getStyles = (colors: ThemeColors, isTablet: boolean, modalWidth?: number, 
       justifyContent: 'center',
       gap: s(6),
       backgroundColor: colors.primary,
-      paddingVertical: s(12),
+      minHeight: s(48),
       paddingHorizontal: s(14),
-      borderRadius: s(10),
+      borderRadius: s(12),
     },
     addBtnDisabled: { opacity: 0.5 },
     addBtnText: { color: colors.textWhite, fontSize: s(15), fontWeight: '700' },
@@ -601,8 +592,7 @@ const getStyles = (colors: ThemeColors, isTablet: boolean, modalWidth?: number, 
       fontSize: s(14),
       fontWeight: '700',
       color: colors.textMuted,
-      textTransform: 'uppercase',
-      marginBottom: s(8),
+        marginBottom: s(8),
     },
     codeBox: {
       backgroundColor: colors.primaryLighter,

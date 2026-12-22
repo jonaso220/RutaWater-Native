@@ -90,6 +90,8 @@ const CalendarModal: React.FC<CalendarModalProps> = ({ visible, onClose }) => {
           <View style={styles.header}>
             <TouchableOpacity
               onPress={goPrev}
+              accessibilityRole="button"
+              accessibilityLabel={t('calendar.previousMonth')}
               style={styles.navBtn}
               hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
             >
@@ -100,6 +102,8 @@ const CalendarModal: React.FC<CalendarModalProps> = ({ visible, onClose }) => {
             </Text>
             <TouchableOpacity
               onPress={goNext}
+              accessibilityRole="button"
+              accessibilityLabel={t('calendar.nextMonth')}
               style={styles.navBtn}
               hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
             >
@@ -178,7 +182,7 @@ const getStyles = (colors: ThemeColors, scale: number = 1, compact = false) => {
     },
     dialog: {
       backgroundColor: colors.card,
-      borderRadius: s(16),
+      borderRadius: s(20),
       padding: s(16),
       width: '100%',
       maxWidth: s(380),
@@ -197,9 +201,9 @@ const getStyles = (colors: ThemeColors, scale: number = 1, compact = false) => {
       marginBottom: s(compact ? 6 : 12),
     },
     navBtn: {
-      width: s(36),
-      height: s(36),
-      borderRadius: s(8),
+      width: s(44),
+      height: s(44),
+      borderRadius: s(12),
       backgroundColor: colors.sectionBackground,
       justifyContent: 'center',
       alignItems: 'center',
@@ -218,10 +222,9 @@ const getStyles = (colors: ThemeColors, scale: number = 1, compact = false) => {
     weekday: {
       flex: 1,
       textAlign: 'center',
-      fontSize: s(12),
+      fontSize: s(13),
       fontWeight: '700',
       color: colors.textMuted,
-      textTransform: 'uppercase',
     },
     sundayLabel: {
       color: colors.danger,
@@ -275,12 +278,11 @@ const getStyles = (colors: ThemeColors, scale: number = 1, compact = false) => {
       flexDirection: 'row',
       alignItems: 'center',
       gap: s(5),
-      paddingVertical: s(8),
+      minHeight: s(44),
+      justifyContent: 'center',
       paddingHorizontal: s(12),
-      borderRadius: s(8),
+      borderRadius: s(12),
       backgroundColor: colors.primaryLight,
-      borderWidth: 1,
-      borderColor: colors.primaryBorder,
     },
     todayBtnText: {
       fontSize: s(14),
@@ -288,9 +290,10 @@ const getStyles = (colors: ThemeColors, scale: number = 1, compact = false) => {
       color: colors.primary,
     },
     closeBtn: {
-      paddingVertical: s(8),
+      minHeight: s(44),
+      justifyContent: 'center',
       paddingHorizontal: s(16),
-      borderRadius: s(8),
+      borderRadius: s(12),
       backgroundColor: colors.sectionBackground,
     },
     closeText: {

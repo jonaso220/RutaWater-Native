@@ -40,3 +40,10 @@ export const formatShortDateTime = (val: any): string => {
     minute: '2-digit',
   });
 };
+
+/** «HOTEL CENTRAL» → «Hotel Central»; lo que ya está en minúsculas queda igual. */
+export const displayClientName = (name: string): string => {
+  const letters = name.replace(/[^A-Za-zÁÉÍÓÚÑÜáéíóúñü]/g, '');
+  if (!letters || letters !== letters.toUpperCase()) return name;
+  return name.toLowerCase().replace(/(^|[\s(\-/])([a-záéíóúñü])/g, (_m, sep, ch) => sep + ch.toUpperCase());
+};

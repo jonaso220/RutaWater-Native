@@ -13,6 +13,7 @@ import DateTimePicker, { DateTimePickerEvent } from '@react-native-community/dat
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import { useTranslation } from 'react-i18next';
 import ModalOverlay from './ModalOverlay';
+import SheetHeader from './SheetHeader';
 import { PaymentSchedule } from '../types';
 import { useTheme } from '../theme/ThemeContext';
 import { ThemeColors } from '../theme/colors';
@@ -164,15 +165,7 @@ const PaymentScheduleModal: React.FC<PaymentScheduleModalProps> = ({
     <ModalOverlay visible={visible} onClose={onClose} animationType="slide">
       <View style={styles.overlay}>
         <View style={styles.modal}>
-          <View style={styles.header}>
-            <View style={styles.headerText}>
-              <Text style={styles.headerTitle}>{t('paymentSchedule.title')}</Text>
-              <Text style={styles.headerSubtitle} numberOfLines={1}>{clientName}</Text>
-            </View>
-            <TouchableOpacity onPress={onClose} style={styles.closeBtn} accessibilityRole="button" accessibilityLabel={t('close')}>
-              <Ionicons name="close" size={18} color={colors.textMuted} />
-            </TouchableOpacity>
-          </View>
+          <SheetHeader title={t('paymentSchedule.title')} subtitle={clientName} onClose={onClose} />
 
           <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
             <View style={styles.segmented}>
@@ -345,25 +338,7 @@ const getStyles = (colors: ThemeColors, isTablet: boolean, modalWidth?: number, 
     width: isTablet ? modalWidth : ('100%' as const),
     overflow: 'hidden' as const,
   },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    padding: s(16),
-    borderBottomWidth: 1,
-    borderBottomColor: colors.cardBorder,
-  },
-  headerText: { flex: 1, minWidth: 0 },
-  headerTitle: { fontSize: s(18), fontWeight: '700', color: colors.textPrimary },
-  headerSubtitle: { fontSize: s(13), color: colors.textSecondary, marginTop: s(2) },
-  closeBtn: {
-    width: s(32),
-    height: s(32),
-    borderRadius: s(16),
-    backgroundColor: colors.sectionBackground,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  body: { padding: s(16), gap: s(14) },
+  body: { padding: s(16), paddingTop: s(4), gap: s(14) },
   segmented: {
     flexDirection: 'row',
     backgroundColor: colors.sectionBackground,
@@ -376,7 +351,7 @@ const getStyles = (colors: ThemeColors, isTablet: boolean, modalWidth?: number, 
     alignItems: 'center',
     justifyContent: 'center',
     gap: s(6),
-    paddingVertical: s(9),
+    minHeight: s(44),
     borderRadius: s(10),
   },
   segmentActive: {
@@ -409,11 +384,11 @@ const getStyles = (colors: ThemeColors, isTablet: boolean, modalWidth?: number, 
     alignItems: 'center',
   },
   stepperLabel: { fontSize: s(12), fontWeight: '600', color: colors.textMuted, marginBottom: s(6) },
-  stepperRow: { flexDirection: 'row', alignItems: 'center', gap: s(10) },
+  stepperRow: { flexDirection: 'row', alignItems: 'center', gap: s(4) },
   stepperBtn: {
-    width: s(36),
-    height: s(36),
-    borderRadius: s(18),
+    width: s(44),
+    height: s(44),
+    borderRadius: s(12),
     backgroundColor: colors.sectionBackground,
     alignItems: 'center',
     justifyContent: 'center',
@@ -427,18 +402,17 @@ const getStyles = (colors: ThemeColors, isTablet: boolean, modalWidth?: number, 
     fontVariant: ['tabular-nums'],
   },
   sectionTitle: {
-    fontSize: s(12),
+    fontSize: s(14),
     fontWeight: '700',
     color: colors.textMuted,
-    textTransform: 'uppercase',
-    letterSpacing: 0.4,
     marginBottom: -s(6),
   },
   presets: { flexDirection: 'row', flexWrap: 'wrap', gap: s(8) },
   preset: {
     paddingHorizontal: s(12),
-    paddingVertical: s(7),
-    borderRadius: s(16),
+    minHeight: s(44),
+    justifyContent: 'center',
+    borderRadius: s(12),
     backgroundColor: colors.sectionBackground,
   },
   presetActive: { backgroundColor: colors.primary },

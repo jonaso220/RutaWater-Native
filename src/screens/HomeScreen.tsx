@@ -6,7 +6,6 @@ import {
   TouchableOpacity,
   TextInput,
   StyleSheet,
-  ScrollView,
   Alert,
   Platform,
   RefreshControl,
@@ -22,7 +21,6 @@ import {
 import { useScrollToTop, useFocusEffect } from '@react-navigation/native';
 import { Client, PaymentSchedule } from '../types';
 import { createVisitCommand } from '../utils/visitCompletion';
-import { useProducts } from '../stores/productCatalogStore';
 import { getTodayDayName, fuzzyMatch, getNextVisitDate, toLocalDateString, settingsDocId } from '../utils/helpers';
 import {
   ScopedWhatsAppTemplates,
@@ -122,8 +120,8 @@ const reorderLayoutAnimation = {
 };
 
 import HomeMoreSheet from '../components/HomeMoreSheet';
+import HomeFilterSheet from '../components/HomeFilterSheet';
 import DaySelector from '../components/DaySelector';
-import { ProductLabel } from '../components/ProductIcon';
 import DebouncedSearchInput, { DebouncedSearchInputHandle } from '../components/DebouncedSearchInput';
 import { usePaymentReminders } from '../hooks/usePaymentReminders';
 import { getAlarmPermissionIssue, requestNotificationPermission } from '../services/notifications';
@@ -260,7 +258,6 @@ const HomeScreen = () => {
 
   const navigation = useNavigation<any>();
   const { isAdmin, user, groupData, scopeReadVersion } = useAuthContext();
-  const catalogProducts = useProducts();
   const profileSwitcherVisible = useProfileStore((s) => s.switcherVisible);
   const setProfileSwitcherVisible = useProfileStore((s) => s.setSwitcherVisible);
   const clients = useClientsStore((s) => s.clients);
@@ -429,6 +426,10 @@ const HomeScreen = () => {
       return;
     }
     if (Math.abs(delta) < 1) return;
+    // El rebote al llegar al final no es deslizar hacia arriba: sin esto la
+    // cabecera reaparecía y tapaba la última tarjeta.
+    const { contentSize, layoutMeasurement } = event.nativeEvent;
+    if (delta < 0 && offset >= contentSize.height - layoutMeasurement.height) return;
 
     const direction: -1 | 1 = delta > 0 ? 1 : -1;
     if (lastScrollDirectionRef.current !== direction) {
@@ -445,10 +446,6 @@ const HomeScreen = () => {
       scrollDirectionDistanceRef.current = 0;
     }
   }, [requestCollapsibleHeaderVisible]);
-
-  const handleClientListBeginDrag = useCallback(() => {
-    if (showFilters) setShowFilters(false);
-  }, [showFilters]);
 
   const handleCollapsibleHeaderLayout = useCallback((event: LayoutChangeEvent) => {
     const nextHeight = Math.round(event.nativeEvent.layout.height);
@@ -483,9 +480,7 @@ const HomeScreen = () => {
   );
   // Both platforms float the header over the list and move it with native
   // transforms instead of animating its height: Android tracks the scroll
-  // position, iOS toggles by scroll direction. Keep the compact filter panel
-  // visible on both paths.
-  const compactFiltersOpen = isPhoneLandscape && showFilters;
+  // position, iOS toggles by scroll direction.
   const iosToggledHeaderTranslateY = useMemo(
     () => collapsibleHeaderProgress.interpolate({
       inputRange: [0, 1],
@@ -493,11 +488,9 @@ const HomeScreen = () => {
     }),
     [collapsibleHeaderProgress, collapsibleHeaderHeight],
   );
-  const headerTranslateY = compactFiltersOpen
-    ? -collapsibleHeaderHeight
-    : Platform.OS === 'android'
-      ? androidScrolledHeaderTranslateY
-      : iosToggledHeaderTranslateY;
+  const headerTranslateY = Platform.OS === 'android'
+    ? androidScrolledHeaderTranslateY
+    : iosToggledHeaderTranslateY;
   const androidHeaderOnScroll = useMemo(
     () => Animated.event(
       [{ nativeEvent: { contentOffset: { y: androidHeaderScrollY } } }],
@@ -505,7 +498,7 @@ const HomeScreen = () => {
     ),
     [androidHeaderScrollY],
   );
-  const listChromeHeight = (compactFiltersOpen ? 0 : collapsibleHeaderHeight) + stickyControlsHeight;
+  const listChromeHeight = collapsibleHeaderHeight + stickyControlsHeight;
   const clientListContentStyle = useMemo(
     () => [
       styles.listContent,
@@ -688,7 +681,8 @@ const HomeScreen = () => {
     });
   }, []);
 
-  const hasFreqFilter = [...activeFilters].some((f) => f.startsWith('freq_'));
+  const clearFilters = useCallback(() => setActiveFilters(new Set()), []);
+  const closeFilters = useCallback(() => setShowFilters(false), []);
 
   const allVisibleClients = useMemo(() => getVisibleClients(deferredDay), [getVisibleClients, deferredDay]);
   const completedClients = useMemo(() => getCompletedClients(deferredDay), [getCompletedClients, deferredDay]);
@@ -1421,7 +1415,7 @@ const HomeScreen = () => {
   const isSearching = !!debouncedSearchTerm || activeFilters.size > 0;
   const listEmptyComponent = isSearching ? (
     <View style={styles.emptyContainer}>
-      <Text style={{ fontSize: 40, marginBottom: 8 }}>🔍</Text>
+      <Ionicons name="search-outline" size={chromeSize(40)} color={colors.textHint} style={styles.emptyIcon} />
       <Text style={styles.emptyText}>{t('home.noSearchResults')}</Text>
       <Text style={styles.emptySubtext}>{t('home.noSearchResultsSubtitle')}</Text>
     </View>
@@ -1447,7 +1441,7 @@ const HomeScreen = () => {
     </View>
   ) : (
     <View style={styles.emptyContainer}>
-      <Text style={{ fontSize: 40, marginBottom: 8 }}>📋</Text>
+      <Ionicons name="calendar-clear-outline" size={chromeSize(40)} color={colors.textHint} style={styles.emptyIcon} />
       <Text style={styles.emptyText}>{t('home.noClients', { day: selectedDay })}</Text>
       <Text style={styles.emptySubtext}>{t('home.noClientsSubtitle')}</Text>
       <TouchableOpacity
@@ -1727,140 +1721,17 @@ const HomeScreen = () => {
             clearButtonStyle={styles.clearBtn}
           />
           <TouchableOpacity
-            style={[styles.filterToggleBtn, showFilters && styles.filterToggleBtnActive]}
-            onPress={() => {
-              setShowFilters(!showFilters);
-              if (isPhoneLandscape) setCollapsibleHeaderVisible(showFilters);
-            }}
+            style={[styles.filterToggleBtn, activeFilters.size > 0 && styles.filterToggleBtnActive]}
+            onPress={() => setShowFilters(true)}
             accessibilityRole="button"
             accessibilityLabel={t('home.filters')}
-            accessibilityState={{ expanded: showFilters }}
+            accessibilityValue={activeFilters.size > 0 ? { text: String(activeFilters.size) } : undefined}
           >
-            <Text style={[styles.filterToggleText, showFilters && styles.filterToggleTextActive]}>
+            <Text style={[styles.filterToggleText, activeFilters.size > 0 && styles.filterToggleTextActive]}>
               {t('home.filters')}{activeFilters.size > 0 ? ` (${activeFilters.size})` : ''}
             </Text>
           </TouchableOpacity>
         </View>
-        {showFilters && (
-          <View style={[
-            styles.filtersPanel,
-            contentRail.rail,
-            isPhoneLandscape && { maxHeight: Math.round(screenHeight * 0.4) },
-          ]}>
-            <View style={styles.filtersPanelHeader}>
-              <View style={styles.filtersPanelTitleRow}>
-                <Ionicons name="options-outline" size={chromeSize(18)} color={colors.primary} />
-                <Text style={styles.filtersPanelTitle}>{t('home.filters')}</Text>
-                {activeFilters.size > 0 && (
-                  <View style={styles.filtersActiveBadge}>
-                    <Text style={styles.filtersActiveBadgeText}>{activeFilters.size}</Text>
-                  </View>
-                )}
-              </View>
-            </View>
-            <ScrollView
-              style={styles.filtersScroll}
-              contentContainerStyle={styles.filtersScrollContent}
-              showsVerticalScrollIndicator
-              nestedScrollEnabled
-              keyboardShouldPersistTaps="handled"
-            >
-              <View style={styles.filterGroup}>
-                <View style={styles.filterGroupHeader}>
-                  <Ionicons name="person-outline" size={chromeSize(15)} color={colors.textHint} />
-                  <Text style={styles.filterSectionTitle}>{t('home.filterType')}</Text>
-                </View>
-                <View style={styles.filterChipsRow}>
-                  <TouchableOpacity
-                    style={[styles.filterChip, activeFilters.has('once_starred') && styles.filterChipActive]}
-                    onPress={() => toggleFilter('once_starred')}
-                    accessibilityRole="button"
-                    accessibilityLabel={t('home.filterOnceStarred')}
-                    accessibilityState={{ selected: activeFilters.has('once_starred') }}
-                  >
-                    <Text style={[styles.filterChipText, activeFilters.has('once_starred') && styles.filterChipTextActive]}>
-                      {t('home.filterOnceStarred')}
-                    </Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    style={[styles.filterChip, activeFilters.has('con_deuda') && styles.filterChipActive]}
-                    onPress={() => toggleFilter('con_deuda')}
-                    accessibilityRole="button"
-                    accessibilityLabel={t('home.filterWithDebt')}
-                    accessibilityState={{ selected: activeFilters.has('con_deuda') }}
-                  >
-                    <Text style={[styles.filterChipText, activeFilters.has('con_deuda') && styles.filterChipTextActive]}>
-                      {t('home.filterWithDebt')}
-                    </Text>
-                  </TouchableOpacity>
-                </View>
-              </View>
-
-              <View style={styles.filterGroup}>
-                <View style={styles.filterGroupHeader}>
-                  <Ionicons name="repeat-outline" size={chromeSize(15)} color={colors.textHint} />
-                  <Text style={styles.filterSectionTitle}>{t('home.filterFrequency')}</Text>
-                </View>
-                <View style={styles.filterChipsRow}>
-                  <TouchableOpacity
-                    style={[styles.filterChip, !hasFreqFilter && styles.filterChipActive]}
-                    onPress={clearFreqFilters}
-                    accessibilityRole="button"
-                    accessibilityLabel={t('home.filterFreqAll')}
-                    accessibilityState={{ selected: !hasFreqFilter }}
-                  >
-                    <Text style={[styles.filterChipText, !hasFreqFilter && styles.filterChipTextActive]}>
-                      {t('home.filterFreqAll')}
-                    </Text>
-                  </TouchableOpacity>
-                  {(['weekly', 'biweekly', 'triweekly', 'monthly', 'once'] as const).map((freq) => (
-                    <TouchableOpacity
-                      key={freq}
-                      style={[styles.filterChip, activeFilters.has(`freq_${freq}`) && styles.filterChipActive]}
-                      onPress={() => toggleFilter(`freq_${freq}`)}
-                      accessibilityRole="button"
-                      accessibilityLabel={t(`freq.${freq}`)}
-                      accessibilityState={{ selected: activeFilters.has(`freq_${freq}`) }}
-                    >
-                      <Text style={[styles.filterChipText, activeFilters.has(`freq_${freq}`) && styles.filterChipTextActive]}>
-                        {t(`freq.${freq}`)}
-                      </Text>
-                    </TouchableOpacity>
-                  ))}
-                </View>
-              </View>
-
-              <View style={styles.filterGroup}>
-                <View style={styles.filterGroupHeader}>
-                  <Ionicons name="cube-outline" size={chromeSize(15)} color={colors.textHint} />
-                  <Text style={styles.filterSectionTitle}>{t('home.filterProducts')}</Text>
-                  <View style={styles.filterGroupCountBadge}>
-                    <Text style={styles.filterGroupCountText}>{catalogProducts.length}</Text>
-                  </View>
-                </View>
-                <View style={styles.filterChipsRow}>
-                  {catalogProducts.map((p) => (
-                    <TouchableOpacity
-                      key={p.id}
-                      style={[styles.filterChip, activeFilters.has(p.id) && styles.filterChipActive]}
-                      onPress={() => toggleFilter(p.id)}
-                      accessibilityRole="button"
-                      accessibilityLabel={p.short}
-                      accessibilityState={{ selected: activeFilters.has(p.id) }}
-                    >
-                      <ProductLabel
-                        value={p.emoji}
-                        label={p.short}
-                        size={Math.round((isWide ? 15 : 14) * fontScale)}
-                        style={[styles.filterChipText, activeFilters.has(p.id) && styles.filterChipTextActive]}
-                      />
-                    </TouchableOpacity>
-                  ))}
-                </View>
-              </View>
-            </ScrollView>
-          </View>
-        )}
           </View>
         </Animated.View>
         {/* Al cambiar de reparto, mantener la cabecera y la navegación activas.
@@ -1886,7 +1757,6 @@ const HomeScreen = () => {
             contentContainerStyle={clientListContentStyle}
             onScroll={Platform.OS === 'android' ? androidHeaderOnScroll : handleClientListScroll}
             scrollEventThrottle={16}
-            onScrollBeginDrag={handleClientListBeginDrag}
             keyboardShouldPersistTaps={androidListKeyboardTaps}
             initialNumToRender={12}
             maxToRenderPerBatch={12}
@@ -1912,7 +1782,6 @@ const HomeScreen = () => {
             renderItem={renderListItem}
             onScroll={Platform.OS === 'android' ? androidHeaderOnScroll : handleClientListScroll}
             scrollEventThrottle={16}
-            onScrollBeginDrag={handleClientListBeginDrag}
             keyboardShouldPersistTaps={androidListKeyboardTaps}
             style={{ flex: 1 }}
             contentContainerStyle={clientListContentStyle}
@@ -2056,6 +1925,17 @@ const HomeScreen = () => {
         mode="quick"
         visible={profileSwitcherVisible}
         onClose={closeProfileSwitcher}
+      />
+
+      <HomeFilterSheet
+        visible={showFilters}
+        activeFilters={activeFilters}
+        resultCount={visibleClients.length}
+        onToggle={toggleFilter}
+        onClearFrequency={clearFreqFilters}
+        onClearAll={clearFilters}
+        onClose={closeFilters}
+        fontScale={fontScale}
       />
 
       <HomeMoreSheet
@@ -2297,115 +2177,6 @@ const getStyles = (
   filterToggleTextActive: {
     color: colors.primary,
   },
-  filtersPanel: {
-    width: '100%',
-    maxWidth: WIDE_CONTENT_MAX_WIDTH,
-    alignSelf: 'center',
-    marginTop: s(10),
-    maxHeight: isWide ? s(460) : s(320),
-    backgroundColor: colors.sectionBackground,
-    borderWidth: 1,
-    borderColor: colors.cardBorder,
-    borderRadius: s(14),
-    padding: s(10),
-    overflow: 'hidden',
-  },
-  filtersPanelHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingBottom: s(8),
-    marginBottom: s(8),
-    borderBottomWidth: 1,
-    borderBottomColor: colors.cardBorder,
-  },
-  filtersPanelTitleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: s(7),
-  },
-  filtersPanelTitle: {
-    fontSize: isWide ? s(17) : s(16),
-    fontWeight: '800',
-    color: colors.textPrimary,
-  },
-  filtersActiveBadge: {
-    minWidth: s(22),
-    height: s(22),
-    borderRadius: s(11),
-    paddingHorizontal: s(6),
-    backgroundColor: colors.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  filtersActiveBadgeText: {
-    fontSize: s(12),
-    fontWeight: '800',
-    color: colors.textWhite,
-  },
-  filtersScroll: {
-    flexShrink: 1,
-  },
-  filtersScrollContent: {
-    gap: s(8),
-    paddingBottom: s(2),
-  },
-  filterGroup: {
-    backgroundColor: colors.card,
-    borderWidth: 1,
-    borderColor: colors.cardBorder,
-    borderRadius: s(12),
-    padding: s(10),
-  },
-  filterGroupHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: s(6),
-    marginBottom: s(8),
-  },
-  filterSectionTitle: {
-    fontSize: isWide ? s(14) : s(13),
-    fontWeight: '800',
-    color: colors.textHint,
-  },
-  filterGroupCountBadge: {
-    minWidth: s(20),
-    height: s(20),
-    paddingHorizontal: s(5),
-    borderRadius: s(10),
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.sectionBackground,
-  },
-  filterGroupCountText: {
-    fontSize: s(11),
-    fontWeight: '800',
-    color: colors.textMuted,
-  },
-  filterChipsRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: s(6),
-  },
-  filterChip: {
-    backgroundColor: colors.sectionBackground,
-    paddingHorizontal: s(12),
-    paddingVertical: isWide ? s(8) : s(6),
-    borderRadius: s(20),
-    borderWidth: 1,
-    borderColor: colors.cardBorder,
-  },
-  filterChipActive: {
-    backgroundColor: colors.primaryLight,
-    borderColor: colors.primary,
-  },
-  filterChipText: {
-    fontSize: isWide ? s(15) : s(14),
-    fontWeight: '600',
-    color: colors.textSecondary,
-  },
-  filterChipTextActive: {
-    color: colors.primaryText,
-  },
   listContent: {
     width: '100%',
     maxWidth: WIDE_CONTENT_MAX_WIDTH + 24,
@@ -2473,9 +2244,8 @@ const getStyles = (
     alignItems: 'center',
     marginTop: 80,
   },
-  emptyEmoji: {
-    fontSize: s(48),
-    marginBottom: 12,
+  emptyIcon: {
+    marginBottom: s(8),
   },
   emptyText: {
     fontSize: s(17),

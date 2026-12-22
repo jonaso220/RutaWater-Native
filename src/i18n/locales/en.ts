@@ -6,6 +6,7 @@ export default {
   error: 'Error',
   ok: 'OK',
   close: 'Close',
+  clearField: 'Clear text',
   back: 'Back',
   done: 'Done',
   add: 'Add',
@@ -142,6 +143,9 @@ export default {
     filterFrequency: 'Frequency',
     filterFreqAll: 'All',
     filterProducts: 'Products',
+    clearFilters: 'Clear',
+    showResults_one: 'Show {{count}} stop',
+    showResults_other: 'Show {{count}} stops',
     loadingClients: 'Loading clients...',
     selectTime: 'Select time',
     tapToUndo: 'Tap to undo',
@@ -603,6 +607,11 @@ export default {
     broadcastResend: 'Resend',
     broadcastSendTo: 'Send to {{name}}',
   },
+  calendar: {
+    previousMonth: 'Previous month',
+    nextMonth: 'Next month',
+  },
+
   clientCard: {
     trackingLinkLine: 'Watch the truck live: {{url}}',
     productsShort: 'Products',
@@ -1065,6 +1074,7 @@ export default {
     sameHouseholdQuestion: 'Do they live at the same address?',
     sameHouseholdHint: 'Only family at the same address will share the latest visit date and be available for group scheduling.',
     lastVisit: 'Last visit: {{date}}',
+    edit: 'Edit relationship',
     saveChanges: 'Save changes',
     saveError: 'Could not save the relationship. Check your connection and try again.',
     removeError: 'Could not unlink the family member. Check your connection and try again.',

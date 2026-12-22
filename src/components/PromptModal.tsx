@@ -103,7 +103,7 @@ const getStyles = (colors: ThemeColors, scale: number = 1) => {
   },
   dialog: {
     backgroundColor: colors.card,
-    borderRadius: s(16),
+    borderRadius: s(20),
     padding: s(20),
     width: '100%',
     maxWidth: 340,
@@ -127,7 +127,7 @@ const getStyles = (colors: ThemeColors, scale: number = 1) => {
   },
   input: {
     backgroundColor: colors.inputBackground,
-    borderRadius: s(10),
+    borderRadius: s(12),
     paddingHorizontal: s(14),
     paddingVertical: s(12),
     fontSize: s(17),
@@ -143,8 +143,9 @@ const getStyles = (colors: ThemeColors, scale: number = 1) => {
   },
   cancelBtn: {
     flex: 1,
-    paddingVertical: s(12),
-    borderRadius: s(10),
+    minHeight: s(48),
+    justifyContent: 'center',
+    borderRadius: s(12),
     alignItems: 'center',
     backgroundColor: colors.sectionBackground,
   },
@@ -155,8 +156,9 @@ const getStyles = (colors: ThemeColors, scale: number = 1) => {
   },
   submitBtn: {
     flex: 1,
-    paddingVertical: s(12),
-    borderRadius: s(10),
+    minHeight: s(48),
+    justifyContent: 'center',
+    borderRadius: s(12),
     alignItems: 'center',
     backgroundColor: colors.primary,
   },

@@ -6,6 +6,7 @@ export default {
   error: 'Error',
   ok: 'OK',
   close: 'Cerrar',
+  clearField: 'Borrar texto',
   back: 'Volver',
   done: 'Listo',
   add: 'Agregar',
@@ -142,6 +143,9 @@ export default {
     filterFrequency: 'Frecuencia',
     filterFreqAll: 'Todas',
     filterProducts: 'Productos',
+    clearFilters: 'Limpiar',
+    showResults_one: 'Ver {{count}} parada',
+    showResults_other: 'Ver {{count}} paradas',
     loadingClients: 'Cargando clientes...',
     selectTime: 'Seleccionar hora',
     tapToUndo: 'Toca para deshacer',
@@ -603,6 +607,11 @@ export default {
     broadcastResend: 'Reenviar',
     broadcastSendTo: 'Enviar a {{name}}',
   },
+  calendar: {
+    previousMonth: 'Mes anterior',
+    nextMonth: 'Mes siguiente',
+  },
+
   clientCard: {
     trackingLinkLine: 'Mira el camión en vivo: {{url}}',
     productsShort: 'Productos',
@@ -1065,6 +1074,7 @@ export default {
     sameHouseholdQuestion: '¿Viven en el mismo domicilio?',
     sameHouseholdHint: 'Solo los familiares del mismo domicilio compartirán la fecha de última visita y podrán agendarse juntos.',
     lastVisit: 'Última visita: {{date}}',
+    edit: 'Editar parentesco',
     saveChanges: 'Guardar cambios',
     saveError: 'No se pudo guardar el parentesco. Verifica la conexión e inténtalo otra vez.',
     removeError: 'No se pudo desvincular el familiar. Verifica la conexión e inténtalo otra vez.',

@@ -27,8 +27,8 @@ import { paymentScheduleLabel } from '../utils/paymentScheduleLabel';
 interface CalendarModalProps {
   visible: boolean;
   onClose: () => void;
-  /** Cierra el calendario y abre la edición del cliente o de la nota. */
-  onEditClient: (client: Client) => void;
+  /** Cierra el calendario y abre la edición del cliente o de la nota de ese día de semana. */
+  onEditClient: (client: Client, day: string) => void;
 }
 
 type DetailRow =
@@ -130,8 +130,8 @@ const CalendarModal: React.FC<CalendarModalProps> = ({ visible, onClose, onEditC
   const editFromDetails = () => {
     if (!detailsClient) return;
     const client = clients.find((c) => c.id === detailsClient.id) || detailsClient;
-    if (Platform.OS === 'ios') setTimeout(() => onEditClient(client), 350);
-    else onEditClient(client);
+    if (Platform.OS === 'ios') setTimeout(() => onEditClient(client, selectedWeekday), 350);
+    else onEditClient(client, selectedWeekday);
   };
 
   const countLabel = (day: CalendarDay): string => {
@@ -281,7 +281,7 @@ const CalendarModal: React.FC<CalendarModalProps> = ({ visible, onClose, onEditC
         <View style={styles.noteBlock}>
           <TouchableOpacity
             style={styles.noteRow}
-            onPress={() => onEditClient(item.client)}
+            onPress={() => onEditClient(item.client, selectedWeekday)}
             accessibilityRole="button"
             accessibilityLabel={`${t('clientCard.editNote')}: ${text}`}
           >

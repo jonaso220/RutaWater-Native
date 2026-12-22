@@ -79,6 +79,13 @@ describe('buildCalendarDay', () => {
     expect(countsOf([monday], 2026, 11)).toEqual({ 21: 1, 28: 1 });
   });
 
+  test('con varios días, la visita que faltó ayer no se pierde porque hoy toque otra', () => {
+    const client = makeClient({
+      visitDays: ['Lunes', 'Martes'], visitDay: 'Lunes', lastVisited: new Date(2026, 11, 15, 9) as any, doneFor: '2026-12-15',
+    });
+    expect(countsOf([client], 2026, 11)).toEqual({ 21: 1, 22: 1, 28: 1, 29: 1 });
+  });
+
   test('un pedido vencido que Inicio ya muestra en «Hoy» no se cuenta dos veces', () => {
     const late = makeClient({ freq: 'once', specificDate: '2026-12-15' });
     expect(countsOf([late], 2026, 11)).toEqual({ 22: 1 });

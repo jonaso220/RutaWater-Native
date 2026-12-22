@@ -68,7 +68,7 @@ import { WIDE_CONTENT_MAX_WIDTH } from '../constants/layout';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import { getClientPhoneSearchText } from '../utils/clientPhones';
 import { getClientAddressSearchText, sanitizeAddressByDay } from '../utils/clientAddresses';
-import { getClientProductsForDay, isClientStarredOnDay } from '../utils/clientDays';
+import { clientVisitDays, getClientProductsForDay, isClientStarredOnDay } from '../utils/clientDays';
 import { useContentRail } from '../stores/contentRailStore';
 
 type ListItem =
@@ -309,6 +309,8 @@ const HomeScreen = () => {
   const [, startTransition] = useTransition();
   const [showCompleted, setShowCompleted] = useState(false);
   const [editingClient, setEditingClient] = useState<Client | null>(null);
+  // Día de la visita que se tocó en el calendario; vacío desde la lista.
+  const [editingDay, setEditingDay] = useState('');
   const [productsClient, setProductsClient] = useState<Client | null>(null);
   const [notesClient, setNotesClient] = useState<Client | null>(null);
   const [debtClient, setDebtClient] = useState<Client | null>(null);
@@ -850,7 +852,8 @@ const HomeScreen = () => {
   );
 
   const handleDelete = useCallback(
-    (client: Client) => {
+    (client: Client, forDay?: string) => {
+      const day = forDay || selectedDayRef.current;
       Alert.alert(
         client.isNote ? t('noteModal.deleteTitle') : t('home.removeFromList'),
         client.isNote ? t('noteModal.deleteMessage') : t('home.removeFromListMsg'),
@@ -859,7 +862,7 @@ const HomeScreen = () => {
           {
             text: client.isNote ? t('noteModal.deleteAction') : t('home.remove'),
             style: client.isNote ? 'destructive' : 'default',
-            onPress: () => deleteFromDay(client.id, selectedDayRef.current),
+            onPress: () => deleteFromDay(client.id, day),
           },
         ],
       );
@@ -1058,7 +1061,15 @@ const HomeScreen = () => {
   // keystrokes, "Listo", header toggles) no longer re-render closed modals.
   const closeProductsModal = useCallback(() => setProductsClient(null), []);
   const closeNotesModal = useCallback(() => setNotesClient(null), []);
-  const closeEditModal = useCallback(() => setEditingClient(null), []);
+  const closeEditModal = useCallback(() => {
+    setEditingClient(null);
+    setEditingDay('');
+  }, []);
+  // Desde el calendario o Transferencias se abre a alguien que puede no
+  // visitarse el día elegido en Inicio: la edición trabaja sobre un día suyo.
+  const editingVisitDays = editingClient ? clientVisitDays(editingClient) : [];
+  const editingScheduledDay = [editingDay, deferredDay].find((day) => editingVisitDays.includes(day))
+    || editingVisitDays[0] || deferredDay;
   const closeDebtModal = useCallback(() => setDebtClient(null), []);
   const closeAddClientModal = useCallback(() => setShowAddClientModal(false), []);
   const closeDebtsSheet = useCallback(() => setShowDebtsSheet(false), []);
@@ -1077,10 +1088,14 @@ const HomeScreen = () => {
   const closeProfileSwitcher = useCallback(() => setProfileSwitcherVisible(false), [setProfileSwitcherVisible]);
   const closeCalendar = useCallback(() => setShowCalendar(false), []);
   // iOS no presenta un modal mientras otro se está cerrando.
-  const editFromCalendar = useCallback((client: Client) => {
+  const editFromCalendar = useCallback((client: Client, day: string) => {
+    const open = () => {
+      setEditingDay(client.isNote ? '' : day);
+      setEditingClient(client);
+    };
     setShowCalendar(false);
-    if (Platform.OS === 'ios') setTimeout(() => setEditingClient(client), 350);
-    else setEditingClient(client);
+    if (Platform.OS === 'ios') setTimeout(open, 350);
+    else open();
   }, []);
   const closeMore = useCallback(() => setShowMore(false), []);
   // iOS no presenta un modal mientras otro se está cerrando.
@@ -1835,8 +1850,10 @@ const HomeScreen = () => {
         allClients={clients}
         onSave={updateClient}
         onClose={closeEditModal}
-        onRemoveFromDay={handleDelete}
-        scheduledDay={deferredDay}
+        onRemoveFromDay={editingVisitDays.length > 0
+          ? (client) => handleDelete(client, editingScheduledDay)
+          : undefined}
+        scheduledDay={editingScheduledDay}
         showClientInfo
         hideOrderDetails
       />

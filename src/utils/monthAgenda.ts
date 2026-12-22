@@ -74,7 +74,10 @@ export const buildCalendarDay = (
   payments: PaymentDue[],
 ): CalendarDay => {
   const scheduled = getDayClients(weekdayOfDateKey(dateKey)).filter((client) => (
-    isScheduledOn(client, dateKey) && (dateKey >= todayKey || !isScheduledOn(client, todayKey))
+    isScheduledOn(client, dateKey)
+    // Solo un pedido de una vez vencido pasa a «Hoy»: con frecuencia, la visita
+    // de hoy es otra, y la que faltó sigue faltando.
+    && (dateKey >= todayKey || client.freq !== 'once' || !isScheduledOn(client, todayKey))
   ));
   return {
     dateKey,

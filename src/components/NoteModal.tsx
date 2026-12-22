@@ -80,6 +80,18 @@ const NoteModal: React.FC<NoteModalProps> = ({ visible, note, onSave, onClose })
     onClose();
   };
 
+  const requestClose = () => {
+    if (savingRef.current) return;
+    if (notes.trim() === (note?.notes || '').trim()) {
+      handleClose();
+      return;
+    }
+    Alert.alert(t('editModal.discardTitle'), t('editModal.discardMsg'), [
+      { text: t('editModal.keepEditing'), style: 'cancel' },
+      { text: t('editModal.discard'), style: 'destructive', onPress: handleClose },
+    ]);
+  };
+
   const onDateChange = (event: DateTimePickerEvent, selectedDate?: Date) => {
     // Se cierra al elegir la fecha; en Android, también al cancelar.
     setShowPicker(false);
@@ -132,7 +144,7 @@ const NoteModal: React.FC<NoteModalProps> = ({ visible, note, onSave, onClose })
   };
 
   return (
-    <ModalOverlay visible={visible} onClose={handleClose} animationType="slide">
+    <ModalOverlay visible={visible} onClose={requestClose} animationType="slide">
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         style={styles.overlay}
@@ -141,7 +153,7 @@ const NoteModal: React.FC<NoteModalProps> = ({ visible, note, onSave, onClose })
           <View style={styles.modal}>
             <SheetHeader
               title={note ? t('noteModal.editTitle') : t('noteModal.title')}
-              onClose={handleClose}
+              onClose={requestClose}
               closeDisabled={saving}
             />
 

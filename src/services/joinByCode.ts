@@ -15,12 +15,14 @@ export type JoinResult =
       | 'has_personal_data'
       | 'in_other_group'
       | 'premium_required'
+      | 'too_many'
       | 'offline'
       | 'error';
   };
 
 const REQUEST_TIMEOUT_MS = 25_000;
 
+// 'refused': el servidor atendió el pedido y dijo que no. 'error': no lo atendió.
 const requestJoin = async (endpoint: string, code: string): Promise<string> => {
   const currentUser = auth().currentUser;
   if (!currentUser) return 'error';
@@ -38,8 +40,10 @@ const requestJoin = async (endpoint: string, code: string): Promise<string> => {
       signal: controller.signal,
     });
     if (response.status === 403) return 'premium_required';
+    if (response.status === 429) return 'too_many';
     const payload = await response.json().catch(() => ({})) as { status?: string };
-    return response.ok && payload.status ? payload.status : 'error';
+    if (!response.ok || !payload.status) return 'error';
+    return payload.status === 'error' ? 'refused' : payload.status;
   } catch (error) {
     reportError(error, 'Error joining by code');
     return 'offline';
@@ -52,7 +56,9 @@ export const joinByCode = async (code: string, isInGroup: boolean): Promise<Join
   const profile = await requestJoin(API_ENDPOINTS.joinProfile, code);
   if (profile === 'ok') return { status: 'joined', route: 'profile' };
   if (profile === 'already') return { status: 'already', route: 'profile' };
-  if (profile === 'premium_required' || profile === 'offline') return { status: profile };
+  if (profile === 'premium_required' || profile === 'too_many' || profile === 'offline') {
+    return { status: profile };
+  }
   if (profile !== 'not_found') return { status: 'error' };
 
   const primary = await requestJoin(API_ENDPOINTS.joinGroup, code);
@@ -64,9 +70,12 @@ export const joinByCode = async (code: string, isInGroup: boolean): Promise<Join
     case 'not_found':
     case 'has_personal_data':
     case 'premium_required':
+    case 'too_many':
     case 'offline':
       return { status: primary };
-    default:
+    case 'refused':
       return { status: isInGroup ? 'in_other_group' : 'error' };
+    default:
+      return { status: 'error' };
   }
 };

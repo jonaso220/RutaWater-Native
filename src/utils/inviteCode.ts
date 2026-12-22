@@ -9,12 +9,25 @@ export const isCompleteInviteCode = (code: string): boolean => VALID_CODE.test(c
 /** Hay una letra o un número que ningún código lleva. */
 export const hasImpossibleCharacter = (code: string): boolean => /[IO01]/.test(code);
 
+const onlyCharacters = (text: string): string => text.toUpperCase().replace(/[^A-Z0-9]/g, '');
+
 /**
- * Deja solo el código de lo que se escribió o pegó. Si se pegó la invitación
- * entera, el código es el renglón que no tiene nada más.
+ * El código que hay en un texto copiado, o '' si no hay ninguno. Puede ser el
+ * código solo o la invitación entera, con sus renglones o aplanada en uno.
  */
-export const readInviteCode = (text: string): string => {
-  const upper = text.toUpperCase();
-  const ownLine = upper.split(/\r?\n/).map((line) => line.trim()).find(isCompleteInviteCode);
-  return ownLine || upper.replace(/[^A-Z0-9]/g, '').slice(0, INVITE_CODE_LENGTH);
+export const findInviteCode = (text: string): string => {
+  const ownLine = text.split(/\r?\n/).map((line) => line.trim().toUpperCase()).find(isCompleteInviteCode);
+  if (ownLine) return ownLine;
+  // «abc-234» o «ABC 234»: no hay nada más que el código.
+  if (/^[A-Za-z0-9\s-]{6,12}$/.test(text.trim()) && isCompleteInviteCode(onlyCharacters(text))) {
+    return onlyCharacters(text);
+  }
+  // Dentro de una frase, solo en mayúsculas: «cuenta» también son 6 letras.
+  const words = text.split(/[\s.,:;«»“”"()]+/).filter(isCompleteInviteCode);
+  return words[words.length - 1] || '';
 };
+
+/** Lo que queda en el campo al escribir o al pegar ahí mismo. */
+export const readInviteCode = (text: string): string => (
+  findInviteCode(text) || onlyCharacters(text).slice(0, INVITE_CODE_LENGTH)
+);

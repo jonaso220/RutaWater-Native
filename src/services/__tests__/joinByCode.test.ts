@@ -64,6 +64,15 @@ describe('joinByCode', () => {
     await expect(joinByCode('ABC234', false)).resolves.toEqual({ status: 'error' });
   });
 
+  it('never asks to leave a group because of a server problem', async () => {
+    answer([200, 'not_found'], [429, 'error']);
+    await expect(joinByCode('ABC234', true)).resolves.toEqual({ status: 'too_many' });
+    answer([200, 'not_found'], [500, 'error']);
+    await expect(joinByCode('ABC234', true)).resolves.toEqual({ status: 'error' });
+    answer([200, 'not_found'], [401, 'error']);
+    await expect(joinByCode('ABC234', true)).resolves.toEqual({ status: 'error' });
+  });
+
   it('does not try the second code when the first request failed', async () => {
     answer([500, 'error'], [200, 'ok']);
     await expect(joinByCode('ABC234', false)).resolves.toEqual({ status: 'error' });

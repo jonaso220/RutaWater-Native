@@ -352,6 +352,7 @@ const ProfilesSheet: React.FC<SheetProps> = ({ onClose, mode, startOnInvite, bac
           isPremium={isPremium}
           onSeePremium={goToPaywall}
           onJoin={() => show({ name: 'join' })}
+          onStopped={onClose}
         />
       );
     }

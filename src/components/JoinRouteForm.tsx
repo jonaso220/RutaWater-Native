@@ -8,6 +8,7 @@ import { useLayout } from '../hooks/useLayout';
 import { joinByCode, JoinResult } from '../services/joinByCode';
 import { readCopiedText } from '../utils/clipboard';
 import {
+  findInviteCode,
   hasImpossibleCharacter,
   INVITE_CODE_LENGTH,
   isCompleteInviteCode,
@@ -28,6 +29,7 @@ const ERROR_TEXT = {
   not_found: 'routes.joinNotFound',
   has_personal_data: 'routes.joinHasPersonalData',
   in_other_group: 'routes.joinInOtherGroup',
+  too_many: 'routes.joinTooMany',
   offline: 'routes.joinOffline',
   error: 'routes.joinFailed',
 } as const;
@@ -58,7 +60,8 @@ const JoinRouteForm: React.FC<Props> = ({ isInGroup, onJoined, onPremiumRequired
   const handlePaste = async () => {
     const text = await readCopiedText().catch(() => '');
     if (!mountedRef.current) return;
-    if (readInviteCode(text)) changeCode(text);
+    const pasted = findInviteCode(text);
+    if (pasted) changeCode(pasted);
     else setErrorKey('routes.pasteEmpty');
   };
 

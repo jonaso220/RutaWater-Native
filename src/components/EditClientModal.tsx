@@ -1078,7 +1078,9 @@ const EditClientModal: React.FC<EditClientModalProps> = ({
               {onRemoveFromDay && (
                 <SettingsRow
                   icon="remove-circle-outline"
-                  title={t('editModal.removeFromDay')}
+                  title={scheduledDay
+                    ? t('editModal.removeFromNamedDay', { day: getDayLabel(scheduledDay) })
+                    : t('editModal.removeFromDay')}
                   onPress={() => {
                     onRemoveFromDay(client);
                     onClose();

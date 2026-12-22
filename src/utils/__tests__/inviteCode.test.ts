@@ -3,7 +3,7 @@ import en from '../../i18n/locales/en';
 import pt from '../../i18n/locales/pt';
 import { APP_STORE_URL, PLAY_STORE_URL } from '../../constants/storeLinks';
 import { PROFILE_INVITE_CODE_PATTERN } from '../../../netlify/functions/_shared/profileInviteCode';
-import { hasImpossibleCharacter, isCompleteInviteCode, readInviteCode } from '../inviteCode';
+import { findInviteCode, hasImpossibleCharacter, isCompleteInviteCode, readInviteCode } from '../inviteCode';
 
 describe('invite code', () => {
   it('accepts what people type: lowercase, spaces and dashes', () => {
@@ -19,6 +19,16 @@ describe('invite code', () => {
       .replace('{{android}}', PLAY_STORE_URL)
       .replace('{{code}}', 'KLM789');
     expect(readInviteCode(invite)).toBe('KLM789');
+    // Algunos teclados cambian los saltos de línea por espacios.
+    expect(findInviteCode(invite.replace(/\n/g, ' '))).toBe('KLM789');
+    expect(findInviteCode(invite.replace('KLM789', 'KLMNPQ').replace(/\n/g, ' '))).toBe('KLMNPQ');
+  });
+
+  it('does not make up a code from any copied text', () => {
+    expect(findInviteCode('Av. Italia 2345')).toBe('');
+    expect(findInviteCode('Entra con tu cuenta')).toBe('');
+    expect(findInviteCode('099 123 456')).toBe('');
+    expect(findInviteCode('')).toBe('');
   });
 
   it('never keeps more than a code', () => {

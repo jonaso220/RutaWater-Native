@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import { useTranslation } from 'react-i18next';
@@ -14,13 +14,15 @@ interface Props {
   isPremium: boolean;
   onSeePremium: () => void;
   onJoin: () => void;
+  /** Dejó de compartirlo o salió: ya no hay nada que mostrar acá. */
+  onStopped: () => void;
 }
 
 /**
  * El reparto principal se comparte con un grupo, que hay que activar una vez.
  * Los demás repartos ya nacen con su código.
  */
-const PrimaryRoutePanel: React.FC<Props> = ({ routeName, isPremium, onSeePremium, onJoin }) => {
+const PrimaryRoutePanel: React.FC<Props> = ({ routeName, isPremium, onSeePremium, onJoin, onStopped }) => {
   const { colors } = useTheme();
   const { t } = useTranslation();
   const { fontScale } = useLayout();
@@ -42,6 +44,15 @@ const PrimaryRoutePanel: React.FC<Props> = ({ routeName, isPremium, onSeePremium
     setGroupData,
     setLoading,
   );
+
+  // Al dejar de compartir, los clientes pasan a un reparto aparte. Si esta
+  // pantalla siguiera abierta, ofrecería el código de un principal ya vacío.
+  const wasSharedRef = useRef(!!groupData);
+  const isShared = !!groupData;
+  useEffect(() => {
+    if (wasSharedRef.current && !isShared) onStopped();
+    wasSharedRef.current = isShared;
+  }, [isShared, onStopped]);
 
   const people = useMemo<RoutePerson[]>(
     () => members.map((member) => ({

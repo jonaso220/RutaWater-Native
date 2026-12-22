@@ -63,7 +63,7 @@ import { useProfileStore } from '../stores/profileStore';
 import { useNavigation } from '@react-navigation/native';
 import { useTranslation } from 'react-i18next';
 import { FREE_CLIENT_LIMIT } from '../constants/subscription';
-import { Frequency } from '../constants/products';
+import { Frequency, getDayLabel } from '../constants/products';
 import { WIDE_CONTENT_MAX_WIDTH } from '../constants/layout';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import { getClientPhoneSearchText } from '../utils/clientPhones';
@@ -852,7 +852,7 @@ const HomeScreen = () => {
     (client: Client, forDay?: string) => {
       const day = forDay || selectedDayRef.current;
       Alert.alert(
-        client.isNote ? t('noteModal.deleteTitle') : t('home.removeFromList'),
+        client.isNote ? t('noteModal.deleteTitle') : t('home.removeFromList', { day: getDayLabel(day) }),
         client.isNote ? t('noteModal.deleteMessage') : t('home.removeFromListMsg'),
         [
           { text: t('cancel'), style: 'cancel' },

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import {
   View, Text, TouchableOpacity, StyleSheet, FlatList, Platform, Pressable,
   NativeScrollEvent, NativeSyntheticEvent,
@@ -63,6 +63,53 @@ interface MonthPageProps {
   onSelect: (dateKey: string) => void;
 }
 
+interface DayCellProps {
+  day: CalendarDay;
+  isSunday: boolean;
+  isSelected: boolean;
+  todayKey: string;
+  styles: ReturnType<typeof getStyles>;
+  dayLabel: (day: CalendarDay) => string;
+  onSelect: (dateKey: string) => void;
+}
+
+// Cada día por separado: al elegir otro solo cambian dos, no el mes entero.
+const DayCell = React.memo<DayCellProps>(({
+  day, isSunday, isSelected, todayKey, styles, dayLabel, onSelect,
+}) => {
+  const isToday = day.dateKey === todayKey;
+  return (
+    <TouchableOpacity
+      style={styles.cell}
+      onPress={() => onSelect(day.dateKey)}
+      activeOpacity={0.6}
+      accessibilityRole="button"
+      accessibilityLabel={dayLabel(day)}
+      accessibilityState={{ selected: isSelected }}
+    >
+      <View style={[styles.dayCircle, isToday && styles.todayCircle, isSelected && styles.selectedCircle]}>
+        <Text
+          style={[
+            styles.dayText,
+            isSunday && styles.sundayText,
+            isToday && styles.todayText,
+            isSelected && styles.selectedText,
+          ]}
+        >
+          {Number(day.dateKey.slice(8))}
+        </Text>
+      </View>
+      <View style={styles.marks}>
+        {day.visits.length > 0 && (
+          <Text style={[styles.count, day.dateKey < todayKey && styles.countPending]}>{day.visits.length}</Text>
+        )}
+        {day.payments.length > 0 && <View style={[styles.dot, styles.paymentDot]} />}
+        {day.notes.length > 0 && <View style={[styles.dot, styles.noteDot]} />}
+      </View>
+    </TouchableOpacity>
+  );
+});
+
 /** Los días de un mes, de lunes a domingo, completados hasta seis semanas. */
 const MonthPage = React.memo<MonthPageProps>(({
   days, width, isCurrent, selectedKey, todayKey, styles, dayLabel, onSelect,
@@ -71,42 +118,18 @@ const MonthPage = React.memo<MonthPageProps>(({
   const cells: (CalendarDay | null)[] = [...Array((first.getDay() + 6) % 7).fill(null), ...days];
   while (cells.length < WEEKS_SHOWN * 7) cells.push(null);
 
-  const renderDay = (day: CalendarDay | null, column: number) => {
-    if (!day) return <View key={`empty-${column}`} style={styles.cell} />;
-    const isSelected = day.dateKey === selectedKey;
-    const isToday = day.dateKey === todayKey;
-    return (
-      <TouchableOpacity
-        key={day.dateKey}
-        style={styles.cell}
-        onPress={() => onSelect(day.dateKey)}
-        activeOpacity={0.6}
-        accessibilityRole="button"
-        accessibilityLabel={dayLabel(day)}
-        accessibilityState={{ selected: isSelected }}
-      >
-        <View style={[styles.dayCircle, isToday && styles.todayCircle, isSelected && styles.selectedCircle]}>
-          <Text
-            style={[
-              styles.dayText,
-              column === 6 && styles.sundayText,
-              isToday && styles.todayText,
-              isSelected && styles.selectedText,
-            ]}
-          >
-            {Number(day.dateKey.slice(8))}
-          </Text>
-        </View>
-        <View style={styles.marks}>
-          {day.visits.length > 0 && (
-            <Text style={[styles.count, day.dateKey < todayKey && styles.countPending]}>{day.visits.length}</Text>
-          )}
-          {day.payments.length > 0 && <View style={[styles.dot, styles.paymentDot]} />}
-          {day.notes.length > 0 && <View style={[styles.dot, styles.noteDot]} />}
-        </View>
-      </TouchableOpacity>
-    );
-  };
+  const renderDay = (day: CalendarDay | null, column: number) => (day ? (
+    <DayCell
+      key={day.dateKey}
+      day={day}
+      isSunday={column === 6}
+      isSelected={day.dateKey === selectedKey}
+      todayKey={todayKey}
+      styles={styles}
+      dayLabel={dayLabel}
+      onSelect={onSelect}
+    />
+  ) : <View key={`empty-${column}`} style={styles.cell} />);
 
   return (
     <View
@@ -122,6 +145,98 @@ const MonthPage = React.memo<MonthPageProps>(({
       ))}
     </View>
   );
+});
+
+interface AgendaRowProps {
+  item: DetailRow;
+  weekday: string;
+  products: ReturnType<typeof useAllProducts>;
+  styles: ReturnType<typeof getStyles>;
+  onOpen: (client: Client) => void;
+  onEdit: (client: Client, day: string) => void;
+}
+
+/** Una línea del detalle del día: título, nota, cobro o visita. */
+const AgendaRow = React.memo<AgendaRowProps>(({ item, weekday, products, styles, onOpen, onEdit }) => {
+  const { t } = useTranslation();
+  const { colors } = useTheme();
+  const { fontScale } = useLayout();
+  const s = (v: number) => Math.round(v * fontScale);
+
+  const productsLine = (client: Client): string => {
+    const quantities = getClientProductsForDay(client, weekday);
+    const known = new Set(products.map((product) => product.id));
+    return [
+      ...products.map((product) => [product.id, product.short]),
+      ...Object.keys(quantities).filter((id) => !known.has(id)).map((id) => [id, t('productCounter.notInCatalog')]),
+    ].flatMap(([id, label]) => {
+      const quantity = parseInt(String(quantities[id] || 0), 10);
+      return quantity > 0 ? [`${quantity} × ${label}`] : [];
+    }).join('  ·  ');
+  };
+
+    if (item.type === 'title') return <Text style={styles.sectionTitle}>{item.label}</Text>;
+    if (item.type === 'note') {
+      const text = item.client.notes || '';
+      return (
+        <View style={styles.noteBlock}>
+          <TouchableOpacity
+            style={styles.noteRow}
+            onPress={() => onEdit(item.client, weekday)}
+            accessibilityRole="button"
+            accessibilityLabel={`${t('clientCard.editNote')}: ${text}`}
+          >
+            <Ionicons name="document-text-outline" size={s(20)} color={colors.warningDark} />
+            <Text style={styles.noteText}>{text}</Text>
+            <Ionicons name="chevron-forward" size={s(18)} color={colors.textHint} />
+          </TouchableOpacity>
+          <NoteLinkChips text={text} scale={fontScale} />
+        </View>
+      );
+    }
+    if (item.type === 'payment') {
+      const { client, total, schedule, state } = item.payment;
+      const name = displayClientName((client.name || '').trim());
+      return (
+        <TouchableOpacity
+          style={styles.row}
+          onPress={() => onOpen(client)}
+          accessibilityRole="button"
+          accessibilityLabel={`${t('calendar.openClient', { name })}, ${formatMoney(total)}`}
+        >
+          <View style={styles.rowCopy}>
+            <Text style={styles.rowName} numberOfLines={1}>{name}</Text>
+            <Text style={[styles.rowDetail, state.status === 'overdue' && styles.overdueText]} numberOfLines={1}>
+              {state.status === 'overdue'
+                ? t('paymentSchedule.statusOverdue', { count: state.days })
+                : paymentScheduleLabel(t, schedule)}
+            </Text>
+          </View>
+          <Text style={styles.amount}>{formatMoney(total)}</Text>
+          <Ionicons name="chevron-forward" size={s(18)} color={colors.textHint} />
+        </TouchableOpacity>
+      );
+    }
+    const name = displayClientName((item.client.name || '').trim());
+    const address = clientAtDayLocation(item.client, weekday).address || '';
+    const line = productsLine(item.client);
+    return (
+      <TouchableOpacity
+        style={styles.row}
+        onPress={() => onOpen(item.client)}
+        accessibilityRole="button"
+        accessibilityLabel={[t('calendar.openClient', { name }), address, line].filter(Boolean).join(', ')}
+      >
+        <Text style={styles.position}>{item.position}</Text>
+        <View style={styles.rowCopy}>
+          <Text style={styles.rowName} numberOfLines={1}>{name}</Text>
+          {!!address && <Text style={styles.rowDetail} numberOfLines={1}>{address}</Text>}
+          {!!line && <Text style={styles.rowProducts} numberOfLines={2}>{line}</Text>}
+        </View>
+        {item.client.freq === 'once' && <Text style={styles.onceLabel}>{t('freq.once')}</Text>}
+        <Ionicons name="chevron-forward" size={s(18)} color={colors.textHint} />
+      </TouchableOpacity>
+    );
 });
 
 /**
@@ -191,10 +306,14 @@ const CalendarModal: React.FC<CalendarModalProps> = ({ visible, onClose, onEditC
   const days = opened ? daysOfPage(page) : [];
   const viewYear = Math.floor((firstMonth + page) / 12);
   const viewMonth = (firstMonth + page) % 12;
-  const selected = days.find((day) => day.dateKey === selectedKey) || EMPTY_DAY;
-  const selectedWeekday = weekdayOfDateKey(selectedKey);
-  const load = useProductLoad(selected.visits, selectedWeekday);
-  const isPast = selectedKey < todayKey;
+  // El mes y el día marcado responden al instante; el detalle de abajo, que
+  // puede tener decenas de clientes, se arma enseguida después.
+  const detailKey = useDeferredValue(selectedKey);
+  const detail = (opened && daysOfPage(monthNumberOf(detailKey) - firstMonth)
+    .find((day) => day.dateKey === detailKey)) || EMPTY_DAY;
+  const detailWeekday = weekdayOfDateKey(detailKey);
+  const load = useProductLoad(detail.visits, detailWeekday);
+  const isPast = detailKey < todayKey;
 
   const monthNames = useMemo(() => t('monthNames', { returnObjects: true }) as string[], [t]);
   const dayNames = useMemo(() => t('dayNames', { returnObjects: true }) as string[], [t]); // Sunday-first
@@ -255,16 +374,16 @@ const CalendarModal: React.FC<CalendarModalProps> = ({ visible, onClose, onEditC
     showDraggedPage(event.nativeEvent.contentOffset.x / pageWidth);
   };
 
-  const openDetails = (client: Client) => {
-    setDetailsClient(clientAtDayLocation(client, selectedWeekday));
+  const openDetails = useCallback((client: Client) => {
+    setDetailsClient(clientAtDayLocation(client, detailWeekday));
     setShowDetails(true);
-  };
+  }, [detailWeekday]);
   // iOS no cierra una ventana mientras se está cerrando la que tiene encima.
   const editFromDetails = () => {
     if (!detailsClient) return;
     const client = clients.find((c) => c.id === detailsClient.id) || detailsClient;
-    if (Platform.OS === 'ios') setTimeout(() => onEditClient(client, selectedWeekday), 350);
-    else onEditClient(client, selectedWeekday);
+    if (Platform.OS === 'ios') setTimeout(() => onEditClient(client, detailWeekday), 350);
+    else onEditClient(client, detailWeekday);
   };
 
   const countLabel = useCallback((day: CalendarDay): string => {
@@ -284,36 +403,24 @@ const CalendarModal: React.FC<CalendarModalProps> = ({ visible, onClose, onEditC
 
   const rows = useMemo<DetailRow[]>(() => {
     const list: DetailRow[] = [];
-    if (selected.notes.length) {
+    if (detail.notes.length) {
       list.push({ type: 'title', key: 'title-notes', label: t('calendar.notes') });
-      selected.notes.forEach((client) => list.push({ type: 'note', key: `note-${client.id}`, client }));
+      detail.notes.forEach((client) => list.push({ type: 'note', key: `note-${client.id}`, client }));
     }
-    if (selected.payments.length) {
+    if (detail.payments.length) {
       list.push({ type: 'title', key: 'title-payments', label: t('calendar.payments') });
-      selected.payments.forEach((payment) => (
+      detail.payments.forEach((payment) => (
         list.push({ type: 'payment', key: `payment-${payment.client.id}`, payment })
       ));
     }
-    if (selected.visits.length) {
+    if (detail.visits.length) {
       list.push({ type: 'title', key: 'title-visits', label: t('calendar.legendVisits') });
-      selected.visits.forEach((client, i) => (
+      detail.visits.forEach((client, i) => (
         list.push({ type: 'visit', key: `visit-${client.id}`, client, position: i + 1 })
       ));
     }
     return list;
-  }, [selected, t]);
-
-  const productsLine = (client: Client): string => {
-    const quantities = getClientProductsForDay(client, selectedWeekday);
-    const known = new Set(products.map((product) => product.id));
-    return [
-      ...products.map((product) => [product.id, product.short]),
-      ...Object.keys(quantities).filter((id) => !known.has(id)).map((id) => [id, t('productCounter.notInCatalog')]),
-    ].flatMap(([id, label]) => {
-      const quantity = parseInt(String(quantities[id] || 0), 10);
-      return quantity > 0 ? [`${quantity} × ${label}`] : [];
-    }).join('  ·  ');
-  };
+  }, [detail, t]);
 
   const renderMonth = ({ item: index }: { item: number }) => (
     <MonthPage
@@ -389,12 +496,12 @@ const CalendarModal: React.FC<CalendarModalProps> = ({ visible, onClose, onEditC
 
       <View style={styles.dayHeader}>
         <Text style={styles.dayTitle} accessibilityRole="header">
-          {selectedKey === todayKey ? `${t('home.today')} · ` : ''}{dateLabel(selectedKey)}
+          {detailKey === todayKey ? `${t('home.today')} · ` : ''}{dateLabel(detailKey)}
         </Text>
-        <Text style={[styles.daySummary, isPast && selected.visits.length > 0 && styles.countPending]}>
-          {countLabel({ ...selected, dateKey: selectedKey })}
+        <Text style={[styles.daySummary, isPast && detail.visits.length > 0 && styles.countPending]}>
+          {countLabel({ ...detail, dateKey: detailKey })}
         </Text>
-        {selectedKey > todayKey && selected.visits.length > 0 && (
+        {detailKey > todayKey && detail.visits.length > 0 && (
           <Text style={styles.estimate}>{t('calendar.estimate')}</Text>
         )}
       </View>
@@ -414,70 +521,16 @@ const CalendarModal: React.FC<CalendarModalProps> = ({ visible, onClose, onEditC
     </>
   );
 
-  const renderRow = ({ item }: { item: DetailRow }) => {
-    if (item.type === 'title') return <Text style={styles.sectionTitle}>{item.label}</Text>;
-    if (item.type === 'note') {
-      const text = item.client.notes || '';
-      return (
-        <View style={styles.noteBlock}>
-          <TouchableOpacity
-            style={styles.noteRow}
-            onPress={() => onEditClient(item.client, selectedWeekday)}
-            accessibilityRole="button"
-            accessibilityLabel={`${t('clientCard.editNote')}: ${text}`}
-          >
-            <Ionicons name="document-text-outline" size={s(20)} color={colors.warningDark} />
-            <Text style={styles.noteText}>{text}</Text>
-            <Ionicons name="chevron-forward" size={s(18)} color={colors.textHint} />
-          </TouchableOpacity>
-          <NoteLinkChips text={text} scale={fontScale} />
-        </View>
-      );
-    }
-    if (item.type === 'payment') {
-      const { client, total, schedule, state } = item.payment;
-      const name = displayClientName((client.name || '').trim());
-      return (
-        <TouchableOpacity
-          style={styles.row}
-          onPress={() => openDetails(client)}
-          accessibilityRole="button"
-          accessibilityLabel={`${t('calendar.openClient', { name })}, ${formatMoney(total)}`}
-        >
-          <View style={styles.rowCopy}>
-            <Text style={styles.rowName} numberOfLines={1}>{name}</Text>
-            <Text style={[styles.rowDetail, state.status === 'overdue' && styles.overdueText]} numberOfLines={1}>
-              {state.status === 'overdue'
-                ? t('paymentSchedule.statusOverdue', { count: state.days })
-                : paymentScheduleLabel(t, schedule)}
-            </Text>
-          </View>
-          <Text style={styles.amount}>{formatMoney(total)}</Text>
-          <Ionicons name="chevron-forward" size={s(18)} color={colors.textHint} />
-        </TouchableOpacity>
-      );
-    }
-    const name = displayClientName((item.client.name || '').trim());
-    const address = clientAtDayLocation(item.client, selectedWeekday).address || '';
-    const line = productsLine(item.client);
-    return (
-      <TouchableOpacity
-        style={styles.row}
-        onPress={() => openDetails(item.client)}
-        accessibilityRole="button"
-        accessibilityLabel={[t('calendar.openClient', { name }), address, line].filter(Boolean).join(', ')}
-      >
-        <Text style={styles.position}>{item.position}</Text>
-        <View style={styles.rowCopy}>
-          <Text style={styles.rowName} numberOfLines={1}>{name}</Text>
-          {!!address && <Text style={styles.rowDetail} numberOfLines={1}>{address}</Text>}
-          {!!line && <Text style={styles.rowProducts} numberOfLines={2}>{line}</Text>}
-        </View>
-        {item.client.freq === 'once' && <Text style={styles.onceLabel}>{t('freq.once')}</Text>}
-        <Ionicons name="chevron-forward" size={s(18)} color={colors.textHint} />
-      </TouchableOpacity>
-    );
-  };
+  const renderRow = ({ item }: { item: DetailRow }) => (
+    <AgendaRow
+      item={item}
+      weekday={detailWeekday}
+      products={products}
+      styles={styles}
+      onOpen={openDetails}
+      onEdit={onEditClient}
+    />
+  );
 
   return (
     <ModalOverlay visible={visible} onClose={onClose} animationType="fade">

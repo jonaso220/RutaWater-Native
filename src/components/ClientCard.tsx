@@ -258,7 +258,8 @@ const ClientCard: React.FC<ClientCardProps> = ({
     action?.();
   };
 
-  const actionsMenu = (
+  // Se arma recién al abrirlo, no en cada dibujo de cada tarjeta.
+  const renderActionsMenu = () => (
     <ModalOverlay
       visible={showActionsMenu}
       onClose={() => setShowActionsMenu(false)}
@@ -585,7 +586,7 @@ const ClientCard: React.FC<ClientCardProps> = ({
           onCancel={() => setShowPositionPrompt(false)}
         />
       )}
-      {showActionsMenu && actionsMenu}
+      {showActionsMenu && renderActionsMenu()}
       {addressPickerMounted && addressPicker}
       {detailsMounted && (
         <ClientDetailsModal

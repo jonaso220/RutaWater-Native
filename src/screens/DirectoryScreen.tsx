@@ -8,6 +8,7 @@ import {
   Alert,
   Linking,
   Platform,
+  Keyboard,
   ScrollView,
 } from 'react-native';
 import { Client } from '../types';
@@ -35,7 +36,7 @@ import DirectoryClientCard from '../components/DirectoryClientCard';
 import DirectoryFilterSheet from '../components/DirectoryFilterSheet';
 import ClientDetailsModal, { ClientDetailsAction } from '../components/ClientDetailsModal';
 import HousePhotoButton from '../components/HousePhotoButton';
-import { getDayLabel } from '../constants/products';
+import { getDayLabel, sortDays } from '../constants/products';
 import { formatMoney } from '../utils/format';
 import { normalizeGoogleMapsLink } from '../utils/googleMapsLink';
 import { normalizePhone } from '../utils/helpers';
@@ -111,8 +112,14 @@ const DirectoryScreen = () => {
   const [detailsClient, setDetailsClient] = useState<Client | null>(null);
   const [showDetails, setShowDetails] = useState(false);
   const openDetails = useCallback((client: Client) => {
+    Keyboard.dismiss();
     setDetailsClient(client);
     setShowDetails(true);
+  }, []);
+
+  const openSchedule = useCallback((client: Client) => {
+    Keyboard.dismiss();
+    setScheduleClient(client);
   }, []);
 
   useEffect(() => {
@@ -357,7 +364,7 @@ const DirectoryScreen = () => {
   const getDetailsSummary = (client: Client) => [
     client.isInactive ? t('directory.inactiveBadge') : '',
     t('freq.' + client.freq, { defaultValue: client.freq || '' }),
-    (client.visitDays || []).map((d) => getDayLabel(d)).join(', '),
+    sortDays(client.visitDays).map((d) => getDayLabel(d)).join(', '),
     getClientCreditTotal(client.id) > 0 ? t('credit.badge', { amount: formatMoney(getClientCreditTotal(client.id)) }) : '',
   ].filter(Boolean).join(' · ');
 
@@ -403,12 +410,12 @@ const DirectoryScreen = () => {
       creditTotal={getClientCreditTotal(item.id)}
       showRecency={isRecurrenciaMode}
       effectiveLastActivityDate={effectiveRecencyById.get(item.id) || null}
-      onSchedule={setScheduleClient}
+      onSchedule={openSchedule}
       onDebt={setDebtClient}
       onWhatsApp={sendWhatsApp}
       onDetails={openDetails}
     />
-  ), [isRecurrenciaMode, effectiveRecencyById, getClientDebtTotal, getClientCreditTotal, openDetails, sendWhatsApp]);
+  ), [isRecurrenciaMode, effectiveRecencyById, getClientDebtTotal, getClientCreditTotal, openDetails, openSchedule, sendWhatsApp]);
 
   // FlashList v2 can stall when its data grows a lot at once (4 results → 500
   // clients): it paints nothing until the user scrolls. A clean mount always
@@ -475,6 +482,7 @@ const DirectoryScreen = () => {
           showsHorizontalScrollIndicator={false}
           style={styles.filterBar}
           contentContainerStyle={styles.filterBarContent}
+          keyboardShouldPersistTaps="handled"
         >
           {mainFilters.map((f) => {
             const isActive = activeFilter === f.key;
@@ -515,7 +523,10 @@ const DirectoryScreen = () => {
         {filterGroups.length > 0 && (
           <TouchableOpacity
             style={[styles.filterButton, !!sheetFilter && styles.filterButtonActive]}
-            onPress={() => setShowFilters(true)}
+            onPress={() => {
+              Keyboard.dismiss();
+              setShowFilters(true);
+            }}
             accessibilityRole="button"
             accessibilityLabel={sheetFilter ? `${t('directory.filters')}: ${sheetFilter.label}` : t('directory.filters')}
           >
@@ -549,6 +560,10 @@ const DirectoryScreen = () => {
           renderItem={renderClient}
           keyExtractor={(item) => item.id}
           contentContainerStyle={[styles.listContent, contentRail.railPadded]}
+          // Tras buscar, el primer toque ya abre el cliente en vez de solo
+          // cerrar el teclado, que se va al desplazar la lista.
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
           ListEmptyComponent={
             <View style={styles.emptyContainer}>
               <Text style={{ fontSize: 40, marginBottom: 8 }}>{search ? '🔍' : '📋'}</Text>

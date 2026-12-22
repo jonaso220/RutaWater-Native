@@ -30,6 +30,7 @@ import { useTheme } from '../theme/ThemeContext';
 import { ThemeColors } from '../theme/colors';
 import { useTranslation } from 'react-i18next';
 import { getModalWidth, getNextVisitDate, alarmScheduleFields } from '../utils/helpers';
+import { dateLocale, formatLongDate } from '../utils/format';
 import { useLayout } from '../hooks/useLayout';
 import { useRevealFocusedInput } from '../hooks/useRevealFocusedInput';
 import {
@@ -310,15 +311,6 @@ const EditClientModal: React.FC<EditClientModalProps> = ({
         setVisitDays([pickedDay]);
       }
     }
-  };
-
-  const formatDisplayDate = (dateStr: string): string => {
-    if (!dateStr) return '';
-    const d = new Date(dateStr + 'T12:00:00');
-    if (isNaN(d.getTime())) return dateStr;
-    const dayNames = t('dayNames', { returnObjects: true }) as string[];
-    const monthNames = t('monthNames', { returnObjects: true }) as string[];
-    return `${dayNames[d.getDay()]} ${d.getDate()} de ${monthNames[d.getMonth()]}`;
   };
 
   const handleSave = async () => {
@@ -734,7 +726,7 @@ const EditClientModal: React.FC<EditClientModalProps> = ({
   const visitsSummary = [
     getFreqLabel(freq),
     editsDays ? visitDays.map((day) => getDayLabel(day).slice(0, 3)).join(', ') : '',
-    needsDate && startDate ? formatDisplayDate(startDate) : '',
+    needsDate && startDate ? formatLongDate(startDate) : '',
   ].filter(Boolean).join(' · ');
   const productsSummary = editableProducts
     .filter((p) => (products[p.id] || 0) > 0)
@@ -950,7 +942,7 @@ const EditClientModal: React.FC<EditClientModalProps> = ({
                       >
                         <Ionicons name="calendar-outline" size={Math.round(18 * fontScale)} color={colors.primary} />
                         <Text style={styles.dateBtnText}>
-                          {startDate ? formatDisplayDate(startDate) : t('editModal.chooseDate')}
+                          {startDate ? formatLongDate(startDate) : t('editModal.chooseDate')}
                         </Text>
                       </TouchableOpacity>
                       {!!startDate && (
@@ -981,7 +973,7 @@ const EditClientModal: React.FC<EditClientModalProps> = ({
                           mode="date"
                           display="inline"
                           onChange={onDateChange}
-                          locale="es-ES"
+                          locale={dateLocale()}
                           style={styles.datePicker}
                           themeVariant={isDark ? 'dark' : 'light'}
                         />
@@ -992,7 +984,7 @@ const EditClientModal: React.FC<EditClientModalProps> = ({
                         mode="date"
                         display="default"
                         onChange={onDateChange}
-                        locale="es-ES"
+                        locale={dateLocale()}
                       />
                     ))}
                   </View>
@@ -1006,7 +998,7 @@ const EditClientModal: React.FC<EditClientModalProps> = ({
                 <Ionicons name="calendar-outline" size={18} color={colors.primary} />
                 <Text style={styles.linkBtnText}>
                   {getFreqLabel(freq)}
-                  {needsDate && startDate ? ` · ${formatDisplayDate(startDate)}` : ''}
+                  {needsDate && startDate ? ` · ${formatLongDate(startDate)}` : ''}
                 </Text>
                 <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
               </TouchableOpacity>

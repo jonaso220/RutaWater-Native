@@ -24,6 +24,7 @@ import { useTheme } from '../theme/ThemeContext';
 import { ThemeColors } from '../theme/colors';
 import { useTranslation } from 'react-i18next';
 import { getModalWidth, getDayIndex, toLocalDateString } from '../utils/helpers';
+import { dateLocale, formatLongDate } from '../utils/format';
 import { useLayout } from '../hooks/useLayout';
 import { getHouseholdMembers } from '../utils/recency';
 import { getClientAddresses } from '../utils/clientAddresses';
@@ -185,15 +186,6 @@ const ScheduleModal: React.FC<ScheduleModalProps> = ({
     }
   };
 
-  const formatDisplayDate = (dateStr: string): string => {
-    if (!dateStr) return '';
-    const d = new Date(dateStr + 'T12:00:00');
-    if (isNaN(d.getTime())) return dateStr;
-    const dayNames = t('dayNames', { returnObjects: true }) as string[];
-    const monthNames = t('monthNames', { returnObjects: true }) as string[];
-    return `${dayNames[d.getDay()]} ${d.getDate()} de ${monthNames[d.getMonth()]}`;
-  };
-
   const onStartDateChange = (event: DateTimePickerEvent, selectedDate?: Date) => {
     if (Platform.OS === 'android') {
       setShowStartPicker(false);
@@ -223,7 +215,7 @@ const ScheduleModal: React.FC<ScheduleModalProps> = ({
     for (let i = 0; i < 7; i++) {
       const d = new Date(start);
       d.setDate(start.getDate() + i);
-      if (selectedIdx.has(d.getDay())) return formatDisplayDate(toLocalDateString(d));
+      if (selectedIdx.has(d.getDay())) return formatLongDate(toLocalDateString(d));
     }
     return '';
   };
@@ -447,10 +439,11 @@ const ScheduleModal: React.FC<ScheduleModalProps> = ({
             {localFreq === 'once' ? (
               <View style={{ marginTop: 16 }}>
                 <Text style={styles.sectionTitle}>{t('scheduleModal.deliveryDate')}</Text>
-                {localDate ? (
+                {/* En Android la fecha elegida ya se lee en el botón que abre el calendario. */}
+                {Platform.OS === 'ios' && localDate ? (
                   <View style={styles.selectedDateRow}>
                     <Text style={styles.selectedDateText}>
-                      {formatDisplayDate(localDate)}
+                      {formatLongDate(localDate)}
                     </Text>
                   </View>
                 ) : null}
@@ -462,7 +455,7 @@ const ScheduleModal: React.FC<ScheduleModalProps> = ({
                       display="inline"
                       onChange={onDateChange}
                       minimumDate={new Date()}
-                      locale="es-ES"
+                      locale={dateLocale()}
                       style={styles.datePicker}
                       themeVariant={isDark ? 'dark' : 'light'}
                     />
@@ -474,7 +467,7 @@ const ScheduleModal: React.FC<ScheduleModalProps> = ({
                       onPress={() => setShowPicker(true)}
                     >
                       <Text style={styles.selectedDateText}>
-                        {localDate ? formatDisplayDate(localDate) : t('scheduleModal.chooseDate')}
+                        {localDate ? formatLongDate(localDate) : t('scheduleModal.chooseDate')}
                       </Text>
                     </TouchableOpacity>
                     {showPicker && (
@@ -484,7 +477,7 @@ const ScheduleModal: React.FC<ScheduleModalProps> = ({
                         display="default"
                         onChange={onDateChange}
                         minimumDate={new Date()}
-                        locale="es-ES"
+                        locale={dateLocale()}
                       />
                     )}
                   </>
@@ -533,7 +526,7 @@ const ScheduleModal: React.FC<ScheduleModalProps> = ({
                   onPress={() => setShowStartPicker((v) => !v)}
                 >
                   <Text style={styles.selectedDateText}>
-                    {startDate ? formatDisplayDate(startDate) : t('scheduleModal.startThisWeek')}
+                    {startDate ? formatLongDate(startDate) : t('scheduleModal.startThisWeek')}
                   </Text>
                 </TouchableOpacity>
                 {showStartPicker && (
@@ -545,7 +538,7 @@ const ScheduleModal: React.FC<ScheduleModalProps> = ({
                         display="inline"
                         onChange={onStartDateChange}
                         minimumDate={new Date()}
-                        locale="es-ES"
+                        locale={dateLocale()}
                         style={styles.datePicker}
                         themeVariant={isDark ? 'dark' : 'light'}
                       />
@@ -557,7 +550,7 @@ const ScheduleModal: React.FC<ScheduleModalProps> = ({
                       display="default"
                       onChange={onStartDateChange}
                       minimumDate={new Date()}
-                      locale="es-ES"
+                      locale={dateLocale()}
                     />
                   )
                 )}

@@ -3,7 +3,7 @@ import { View, Text, TouchableOpacity, Pressable, StyleSheet } from 'react-nativ
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import { Client } from '../types';
 import { formatMoney } from '../utils/format';
-import { getDayLabel } from '../constants/products';
+import { getDayLabel, sortDays } from '../constants/products';
 import { getLastActivityDate, getDaysSince } from '../utils/recency';
 import { useTheme } from '../theme/ThemeContext';
 import { ThemeColors } from '../theme/colors';
@@ -116,7 +116,7 @@ const DirectoryClientCard = ({
   const freqStyle = getFreqStyle(item.freq, colors);
   const recencyBadge = showRecency ? getRecencyBadge(item) : null;
   const scheduleAction = isOnDemand ? t('directory.schedule') : t('directory.addVisit');
-  const daysLabel = (item.visitDays || []).map((d) => getDayLabel(d).slice(0, 3)).join(', ');
+  const daysLabel = sortDays(item.visitDays).map((d) => getDayLabel(d).slice(0, 3)).join(', ');
   const openDetails = () => onDetails(item);
 
   return (

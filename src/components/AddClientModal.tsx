@@ -404,9 +404,9 @@ const AddClientModal: React.FC<AddClientModalProps> = ({
                     ? t('addModal.saveToDirectory')
                     : isDirectoryMode
                       ? (selectedDay
-                        ? t('addModal.scheduleIn', { day: selectedDay, every: t(`addModal.every.${frequency}`) })
+                        ? t('addModal.scheduleIn', { day: getDayLabel(selectedDay), every: t(`addModal.every.${frequency}`) })
                         : t('addModal.selectDay'))
-                      : t('addModal.addTo', { day, every: t(`addModal.every.${frequency}`) })}
+                      : t('addModal.addTo', { day: getDayLabel(day), every: t(`addModal.every.${frequency}`) })}
               </Text>
             </TouchableOpacity>
           </View>

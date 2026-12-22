@@ -7,7 +7,7 @@ import { parseDate } from './helpers';
 
 // Locale de fechas según el idioma de la APP (no el del dispositivo).
 const DATE_LOCALES: Record<string, string> = { es: 'es-ES', en: 'en-US', pt: 'pt-BR' };
-const dateLocale = (): string => DATE_LOCALES[i18n.language] || 'es-ES';
+export const dateLocale = (): string => DATE_LOCALES[i18n.language] || 'es-ES';
 
 // Montos siempre en convención rioplatense (punto de miles, coma decimal):
 // es la misma que interpreta parseMoneyInput al tipear, y con el locale del
@@ -46,4 +46,16 @@ export const displayClientName = (name: string): string => {
   const letters = name.replace(/[^A-Za-zÁÉÍÓÚÑÜáéíóúñü]/g, '');
   if (!letters || letters !== letters.toUpperCase()) return name;
   return name.toLowerCase().replace(/(^|[\s(\-/])([a-záéíóúñü])/g, (_m, sep, ch) => sep + ch.toUpperCase());
+};
+
+/** "Martes 22 de Diciembre", de una fecha guardada como AAAA-MM-DD. */
+export const formatLongDate = (dateKey: string): string => {
+  if (!dateKey) return '';
+  const date = new Date(`${dateKey}T12:00:00`);
+  if (isNaN(date.getTime())) return dateKey;
+  const dayNames = i18n.t('dayNames', { returnObjects: true }) as string[];
+  const monthNames = i18n.t('monthNames', { returnObjects: true }) as string[];
+  return i18n.t('dayTools.dateFormat', {
+    weekday: dayNames[date.getDay()], day: date.getDate(), month: monthNames[date.getMonth()],
+  });
 };

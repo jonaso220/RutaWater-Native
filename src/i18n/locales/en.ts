@@ -801,13 +801,13 @@ export default {
     noProductsMsg: 'This visit won\'t add anything to "To deliver".',
     noProductsAdd: 'Add products',
     noProductsConfirm: 'Schedule anyway',
-    title: 'Schedule Visit',
+    title: 'Schedule visit',
     scheduleFor: 'Schedule {{name}}',
     visitAddress: 'Visit address',
     visitAddressHint: 'Choose where to schedule this visit.',
     savedMapLocation: 'Saved Google Maps location',
-    orderType: 'Order Type',
-    deliveryDate: 'Delivery Date',
+    orderType: 'Order type',
+    deliveryDate: 'Delivery date',
     visitDays: 'Visit Days',
     canSelectMultiple: '(can select multiple)',
     daysSelected: '{{count}} days selected',
@@ -833,7 +833,7 @@ export default {
   // Edit Client Modal
   editModal: {
     productsAllDaysHint: 'With several visit days, each day’s products are changed from its card. What you change here applies to every day.',
-    editClient: 'Edit Client',
+    editClient: 'Edit client',
     clientData: 'Client details',
     namePlaceholder: 'Name',
     addressPlaceholder: 'Address',
@@ -882,7 +882,7 @@ export default {
   // Add Client Modal
   addModal: {
     discardMsg: 'The details you entered will be lost.',
-    title: 'New Client',
+    title: 'New client',
     destination: 'Destination',
     directoryOnly: 'No fixed day',
     frequency: 'Frequency',
@@ -1072,7 +1072,7 @@ export default {
 
   // Note Modal
   noteModal: {
-    title: 'New Note',
+    title: 'New note',
     editTitle: 'Edit Note',
     noteLabel: 'Note',
     notePlaceholder: 'Write your note here...',

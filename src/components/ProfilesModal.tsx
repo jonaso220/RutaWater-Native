@@ -2,7 +2,6 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
-  KeyboardAvoidingView,
   Platform,
   ScrollView,
   StyleSheet,
@@ -16,6 +15,7 @@ import { useNavigation } from '@react-navigation/native';
 import { useTranslation } from 'react-i18next';
 import ModalOverlay from './ModalOverlay';
 import SheetHeader from './SheetHeader';
+import SheetKeyboardView from './SheetKeyboardView';
 import FormField from './FormField';
 import InvitePanel, { RoutePerson } from './InvitePanel';
 import JoinRouteForm from './JoinRouteForm';
@@ -464,10 +464,7 @@ const ProfilesSheet: React.FC<SheetProps> = ({ onClose, mode, startOnInvite, bac
     : view.name === 'list' ? t('settings.profilesSubtitle') : undefined;
 
   return (
-    <KeyboardAvoidingView
-      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-      style={styles.overlay}
-    >
+    <SheetKeyboardView style={styles.overlay}>
       <View style={styles.modal}>
         <SheetHeader
           title={titles[view.name]}
@@ -560,7 +557,7 @@ const ProfilesSheet: React.FC<SheetProps> = ({ onClose, mode, startOnInvite, bac
           {view.name === 'joined' && renderJoined(view.code, view.route, view.already)}
         </ScrollView>
       </View>
-    </KeyboardAvoidingView>
+    </SheetKeyboardView>
   );
 };
 

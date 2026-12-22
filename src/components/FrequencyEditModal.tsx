@@ -17,6 +17,7 @@ import { useTheme } from '../theme/ThemeContext';
 import { ThemeColors } from '../theme/colors';
 import { useTranslation } from 'react-i18next';
 import { getModalWidth } from '../utils/helpers';
+import { dateLocale, formatLongDate } from '../utils/format';
 import { useLayout } from '../hooks/useLayout';
 
 interface FrequencyEditModalProps {
@@ -65,15 +66,6 @@ const FrequencyEditModal: React.FC<FrequencyEditModalProps> = ({
     }
   };
 
-  const formatDisplayDate = (dateStr: string): string => {
-    if (!dateStr) return '';
-    const d = new Date(dateStr + 'T12:00:00');
-    if (isNaN(d.getTime())) return dateStr;
-    const dayNames = t('dayNames', { returnObjects: true }) as string[];
-    const monthNames = t('monthNames', { returnObjects: true }) as string[];
-    return `${dayNames[d.getDay()]} ${d.getDate()} de ${monthNames[d.getMonth()]}`;
-  };
-
   return (
     <ModalOverlay visible={visible} onClose={onClose}>
       <KeyboardAvoidingView
@@ -114,7 +106,7 @@ const FrequencyEditModal: React.FC<FrequencyEditModalProps> = ({
                 {startDate ? (
                   <View style={styles.selectedDateRow}>
                     <Text style={styles.selectedDateText}>
-                      {formatDisplayDate(startDate)}
+                      {formatLongDate(startDate)}
                     </Text>
                     <TouchableOpacity onPress={() => { setStartDate(''); setShowAndroidPicker(false); }}>
                       <Text style={styles.clearDateText}>{t('editModal.clearDate')}</Text>
@@ -132,7 +124,7 @@ const FrequencyEditModal: React.FC<FrequencyEditModalProps> = ({
                       mode="date"
                       display="inline"
                       onChange={onDateChange}
-                      locale="es-ES"
+                      locale={dateLocale()}
                       style={styles.datePicker}
                       themeVariant={isDark ? 'dark' : 'light'}
                     />
@@ -144,7 +136,7 @@ const FrequencyEditModal: React.FC<FrequencyEditModalProps> = ({
                       onPress={() => setShowAndroidPicker(true)}
                     >
                       <Text style={styles.dateBtnText}>
-                        {startDate ? formatDisplayDate(startDate) : t('editModal.chooseDate')}
+                        {startDate ? formatLongDate(startDate) : t('editModal.chooseDate')}
                       </Text>
                     </TouchableOpacity>
                     {showAndroidPicker && (
@@ -153,7 +145,7 @@ const FrequencyEditModal: React.FC<FrequencyEditModalProps> = ({
                         mode="date"
                         display="default"
                         onChange={onDateChange}
-                        locale="es-ES"
+                        locale={dateLocale()}
                       />
                     )}
                   </>

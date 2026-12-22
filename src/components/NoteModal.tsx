@@ -21,6 +21,7 @@ import { useTranslation } from 'react-i18next';
 import { useTheme } from '../theme/ThemeContext';
 import { ThemeColors } from '../theme/colors';
 import { getModalWidth, getNextVisitDate, toLocalDateString } from '../utils/helpers';
+import { dateLocale, formatLongDate } from '../utils/format';
 import { useLayout } from '../hooks/useLayout';
 import { Client } from '../types';
 import { Frequency, getFreqLabel } from '../constants/products';
@@ -103,15 +104,6 @@ const NoteModal: React.FC<NoteModalProps> = ({ visible, note, onSave, onClose })
       const dd = String(selectedDate.getDate()).padStart(2, '0');
       setDate(`${yyyy}-${mm}-${dd}`);
     }
-  };
-
-  const formatDisplayDate = (dateStr: string): string => {
-    if (!dateStr) return '';
-    const d = new Date(dateStr + 'T12:00:00');
-    if (isNaN(d.getTime())) return dateStr;
-    const dayNames = t('dayNames', { returnObjects: true }) as string[];
-    const monthNames = t('monthNames', { returnObjects: true }) as string[];
-    return `${dayNames[d.getDay()]} ${d.getDate()} de ${monthNames[d.getMonth()]}`;
   };
 
   const handleSave = async () => {
@@ -209,7 +201,7 @@ const NoteModal: React.FC<NoteModalProps> = ({ visible, note, onSave, onClose })
               >
                 <Ionicons name="calendar-outline" size={Math.round(20 * fontScale)} color={colors.primary} />
                 <Text style={styles.dateText}>
-                  {date ? formatDisplayDate(date) : t('noteModal.selectDate')}
+                  {date ? formatLongDate(date) : t('noteModal.selectDate')}
                 </Text>
                 <Ionicons
                   name={showPicker ? 'chevron-up' : 'chevron-down'}
@@ -225,7 +217,7 @@ const NoteModal: React.FC<NoteModalProps> = ({ visible, note, onSave, onClose })
                     display="inline"
                     onChange={onDateChange}
                     minimumDate={new Date()}
-                    locale="es-ES"
+                    locale={dateLocale()}
                     style={styles.datePicker}
                     themeVariant={isDark ? 'dark' : 'light'}
                   />

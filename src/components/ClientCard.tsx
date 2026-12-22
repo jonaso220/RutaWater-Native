@@ -533,7 +533,7 @@ const ClientCard: React.FC<ClientCardProps> = ({
                 onPress={onDelete}
                 style={styles.iconBtn}
                 accessibilityRole="button"
-                accessibilityLabel={t('noteModal.deleteTitle')}
+                accessibilityLabel={t('delete')}
               >
                 <Ionicons name="trash-outline" size={s(18)} color={colors.textMuted} />
               </TouchableOpacity>

@@ -180,6 +180,7 @@ export default {
     deleteAllConfirm: 'Excluir tudo',
     removeFromList: 'Remover da lista de {{day}}?',
     removeFromListMsg: 'Será salvo no Diretório.',
+    removeFromListKeepsDays: 'Continuará nos outros dias.',
     remove: 'Remover',
     activeAlarm: 'Alarme ativo',
     alarmAt: 'Alarme às {{time}}',

@@ -853,7 +853,9 @@ const HomeScreen = () => {
       const day = forDay || selectedDayRef.current;
       Alert.alert(
         client.isNote ? t('noteModal.deleteTitle') : t('home.removeFromList', { day: getDayLabel(day) }),
-        client.isNote ? t('noteModal.deleteMessage') : t('home.removeFromListMsg'),
+        client.isNote
+          ? t('noteModal.deleteMessage')
+          : t(clientVisitDays(client).length > 1 ? 'home.removeFromListKeepsDays' : 'home.removeFromListMsg'),
         [
           { text: t('cancel'), style: 'cancel' },
           {

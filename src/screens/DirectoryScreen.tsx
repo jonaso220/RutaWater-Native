@@ -410,16 +410,17 @@ const DirectoryScreen = () => {
     />
   ), [isRecurrenciaMode, effectiveRecencyById, getClientDebtTotal, getClientCreditTotal, openDetails, sendWhatsApp]);
 
-  // FlashList v2 can stall on grow transitions (empty→populated), painting
-  // nothing until the user scrolls. We remount on tab focus, filter change,
-  // and first data arrival so the list always starts from a clean render.
-  // We deliberately DON'T key on the search toggle anymore: typing only shrinks
-  // and clearing only grows the already-mounted list, and remounting all 600
-  // rows on every search in/out was the heavy daily cost (FlashList 2.3.0
-  // handles in-place data grow/shrink fine). If the blank-list-until-scroll
-  // bug ever returns when CLEARING the search, restore the `search.length > 0`
-  // segment to this key.
-  const listKey = `${listFocusVersion}|${activeFilter}|${clients.length > 0}`;
+  // FlashList v2 can stall when its data grows a lot at once (4 results → 500
+  // clients): it paints nothing until the user scrolls. A clean mount always
+  // paints, so we remount on tab focus, filter change, first data arrival, and
+  // when a search change brings back more clients than it had (clearing it or
+  // deleting letters). Typing only narrows the list, so it stays mounted.
+  const searchResultRef = useRef({ search, count: filteredClients.length, version: 0 });
+  const lastResult = searchResultRef.current;
+  if (lastResult.search !== search && filteredClients.length > lastResult.count) lastResult.version += 1;
+  lastResult.search = search;
+  lastResult.count = filteredClients.length;
+  const listKey = `${listFocusVersion}|${activeFilter}|${clients.length > 0}|${lastResult.version}`;
 
   return (
     <View style={styles.container}>

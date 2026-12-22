@@ -30,6 +30,8 @@ interface Props {
   onDebt: (client: Client) => void;
   onRelationship: (client: Client) => void;
   onEdit: (client: Client) => void;
+  // Abre los datos del cliente, con el botón para compartirlos.
+  onDetails: (client: Client) => void;
 }
 
 const getFreqStyle = (freq: string, themeColors: ThemeColors) => {
@@ -55,6 +57,7 @@ const DirectoryClientCard = ({
   onDebt,
   onRelationship,
   onEdit,
+  onDetails,
 }: Props) => {
   const { colors, isDark } = useTheme();
   const { t } = useTranslation();
@@ -278,6 +281,16 @@ const DirectoryClientCard = ({
           )}
           {/* La lista recicla tarjetas: key evita que un modal abierto pase a otro cliente. */}
           <HousePhotoButton key={item.id} client={item} fontScale={fontScale} />
+          <TouchableOpacity
+            onPress={() => onDetails(item)}
+            style={styles.shareBadge}
+            hitSlop={{ top: 9, bottom: 9, left: 3, right: 3 }}
+            accessibilityRole="button"
+            accessibilityLabel={`${t('clientBilling.share')}: ${item.name}`}
+          >
+            <Ionicons name="share-outline" size={s(14)} color={colors.primary} />
+            <Text style={styles.shareBadgeText}>{t('clientBilling.share')}</Text>
+          </TouchableOpacity>
         </View>
         </View>
 
@@ -586,6 +599,23 @@ const getStyles = (colors: ThemeColors, scale: number = 1) => {
     paddingVertical: s(3),
     borderRadius: s(12),
     overflow: 'hidden',
+  },
+  // Mismo aspecto que el botón de foto que tiene al lado.
+  shareBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: s(4),
+    minHeight: s(26),
+    paddingHorizontal: s(8),
+    borderRadius: s(8),
+    borderWidth: 1,
+    borderColor: colors.primaryInactiveBorder,
+    backgroundColor: colors.card,
+  },
+  shareBadgeText: {
+    fontSize: s(12),
+    fontWeight: '700',
+    color: colors.primary,
   },
   recencyRow: {
     flexDirection: 'row',

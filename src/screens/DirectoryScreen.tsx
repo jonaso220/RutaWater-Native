@@ -30,6 +30,7 @@ import AddClientModal from '../components/AddClientModal';
 import RelationshipsModal from '../components/RelationshipsModal';
 import SkeletonCard from '../components/SkeletonCard';
 import DirectoryClientCard from '../components/DirectoryClientCard';
+import ClientDetailsModal from '../components/ClientDetailsModal';
 import { useTranslation } from 'react-i18next';
 import { useTheme } from '../theme/ThemeContext';
 import { ThemeColors } from '../theme/colors';
@@ -95,6 +96,14 @@ const DirectoryScreen = () => {
   const [editClient, setEditClient] = useState<Client | null>(null);
   const [showNewClient, setShowNewClient] = useState(false);
   const [relationshipClient, setRelationshipClient] = useState<Client | null>(null);
+  // El cliente se conserva al cerrar para que la ventana no se vacíe mientras
+  // termina la animación de salida.
+  const [detailsClient, setDetailsClient] = useState<Client | null>(null);
+  const [showDetails, setShowDetails] = useState(false);
+  const openDetails = useCallback((client: Client) => {
+    setDetailsClient(client);
+    setShowDetails(true);
+  }, []);
 
   useEffect(() => {
     // Empty search applies instantly (clearing should feel snappy).
@@ -282,8 +291,9 @@ const DirectoryScreen = () => {
       onDebt={setDebtClient}
       onRelationship={setRelationshipClient}
       onEdit={setEditClient}
+      onDetails={openDetails}
     />
-  ), [canManage, isRecurrenciaMode, effectiveRecencyById, getClientDebtTotal, getClientCreditTotal]);
+  ), [canManage, isRecurrenciaMode, effectiveRecencyById, getClientDebtTotal, getClientCreditTotal, openDetails]);
 
   // FlashList v2 can stall on grow transitions (empty→populated), painting
   // nothing until the user scrolls. We remount on tab focus, filter change,
@@ -473,6 +483,17 @@ const DirectoryScreen = () => {
           onClose={() => setEditClient(null)}
           onDelete={deleteClient}
           showClientInfo
+        />
+      )}
+
+      {/* Datos del cliente: los mismos que se ven y comparten desde Inicio */}
+      {detailsClient && (
+        <ClientDetailsModal
+          visible={showDetails}
+          client={clients.find((c) => c.id === detailsClient.id) || detailsClient}
+          onClose={() => setShowDetails(false)}
+          onEdit={canManage ? () => setEditClient(detailsClient) : undefined}
+          fontScale={fontScale}
         />
       )}
 

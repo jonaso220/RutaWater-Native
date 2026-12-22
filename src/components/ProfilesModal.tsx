@@ -366,8 +366,20 @@ const ProfilesSheet: React.FC<SheetProps> = ({ onClose, mode, startOnPrimary, ba
       <>
         {created && (
           <View style={styles.success}>
-            <Ionicons name="checkmark-circle" size={s(24)} color={colors.successDark} />
-            <Text style={styles.successText}>{t('routes.createdMsg')}</Text>
+            <View style={styles.successRow}>
+              <Ionicons name="checkmark-circle" size={s(24)} color={colors.successDark} />
+              <Text style={styles.successText}>{t('routes.createdMsg')}</Text>
+            </View>
+            {id !== activeProfileId && (
+              <TouchableOpacity
+                style={styles.successBtn}
+                onPress={() => openRoute(id)}
+                disabled={busy}
+                accessibilityRole="button"
+              >
+                <Text style={styles.secondaryBtnText}>{t('routes.openRoute')}</Text>
+              </TouchableOpacity>
+            )}
           </View>
         )}
         <InvitePanel
@@ -378,16 +390,6 @@ const ProfilesSheet: React.FC<SheetProps> = ({ onClose, mode, startOnPrimary, ba
           disabled={busy}
           scopeHint={t('routes.scopeHint')}
         />
-        {created && id !== activeProfileId && (
-          <TouchableOpacity
-            style={styles.secondaryBtn}
-            onPress={() => openRoute(id)}
-            disabled={busy}
-            accessibilityRole="button"
-          >
-            <Text style={styles.secondaryBtnText}>{t('routes.openRoute')}</Text>
-          </TouchableOpacity>
-        )}
         {profile && !profile.isOwner && (
           <TouchableOpacity
             style={styles.dangerBtn}
@@ -697,13 +699,20 @@ const getStyles = (colors: ThemeColors, isTablet: boolean, modalWidth: number | 
     },
     dangerText: { fontSize: s(16), fontWeight: '700', color: colors.danger },
     success: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: s(10),
       padding: s(12),
       borderRadius: s(12),
       backgroundColor: colors.successBg,
       marginBottom: s(12),
+    },
+    successRow: { flexDirection: 'row', alignItems: 'center', gap: s(10) },
+    successBtn: {
+      minHeight: s(44),
+      marginTop: s(10),
+      borderRadius: s(10),
+      backgroundColor: colors.card,
+      alignItems: 'center',
+      justifyContent: 'center',
+      paddingHorizontal: s(16),
     },
     successText: { flex: 1, fontSize: s(15), lineHeight: s(21), color: colors.successText },
     joined: { alignItems: 'center', paddingTop: s(8) },

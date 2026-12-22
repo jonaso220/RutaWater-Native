@@ -666,7 +666,6 @@ const getStyles = (colors: ThemeColors, scale: number = 1, isTablet: boolean = f
     color: colors.textPrimary,
     borderWidth: 1,
     borderColor: colors.cardBorder,
-    letterSpacing: 3,
     textAlign: 'center',
   },
   joinBtn: {

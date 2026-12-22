@@ -149,7 +149,8 @@ const getStyles = (colors: ThemeColors, scale: number) => {
       color: colors.textPrimary,
       fontSize: s(28),
       fontWeight: '800',
-      letterSpacing: s(5),
+      // Sin letterSpacing: iOS reutiliza el campo nativo y el siguiente que se
+      // abre, como el buscador del Directorio, quedaba con las letras separadas.
       textAlign: 'center',
       paddingVertical: s(8),
       paddingHorizontal: s(12),

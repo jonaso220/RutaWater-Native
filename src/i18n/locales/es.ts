@@ -565,7 +565,7 @@ export default {
     peopleEmpty: 'Cuando alguien use el código, aparecerá aquí.',
     inviteMessage: 'Te invito a trabajar conmigo en el reparto «{{name}}» de RutaWater.\n\n1. Instala la app y entra con tu cuenta.\niPhone: {{ios}}\nAndroid: {{android}}\n\n2. En Inicio, toca el nombre del reparto, arriba, y elige «Unirme a un reparto».\n\n3. Escribe este código:\n\n{{code}}\n\nPara unirte necesitas Premium.',
     joinIntro: 'Escribe el código que te pasaron. Vas a trabajar con los mismos clientes que esa persona.',
-    joinPlaceholder: 'ABC234',
+    joinPlaceholder: 'Código',
     joinHint: 'Son 6 letras y números.',
     joinProgress: '{{count}} de {{total}}',
     joinAction: 'Unirme',

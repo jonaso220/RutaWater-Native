@@ -488,7 +488,7 @@ const ClientCard: React.FC<ClientCardProps> = ({
   // --- NOTE CARD ---
   if (client.isNote) {
     const noteScheduleLabel = client.freq === 'once'
-      ? (client.specificDate || t('clientCard.onceLabel'))
+      ? (client.specificDate ? formatShortDate(client.specificDate) : t('clientCard.onceLabel'))
       : getFreqLabel(client.freq);
     const noteDoneBtn = (
       <TouchableOpacity style={[styles.doneButton, wideLayout && styles.doneButtonWide]} onPress={onMarkDone}>

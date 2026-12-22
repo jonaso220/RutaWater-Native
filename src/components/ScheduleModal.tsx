@@ -13,7 +13,8 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import ModalOverlay from './ModalOverlay';
-import { ProductLabel } from './ProductIcon';
+import SheetHeader from './SheetHeader';
+import ProductQuantityRow from './ProductQuantityRow';
 import DateTimePicker, { DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import { Client, ClientAddress } from '../types';
 import { ALL_DAYS, Frequency, getDayLabel } from '../constants/products';
@@ -365,18 +366,12 @@ const ScheduleModal: React.FC<ScheduleModalProps> = ({
         style={styles.overlay}
       >
         <View style={styles.modal}>
-          {/* Header */}
-          <View style={styles.header}>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.headerTitle}>{t('scheduleModal.title')}</Text>
-              <Text style={styles.headerSubtitle}>
-                {t('scheduleModal.scheduleFor', { name: client.name })}
-              </Text>
-            </View>
-            <TouchableOpacity onPress={requestClose} style={styles.closeBtn} disabled={saving}>
-              <Text style={styles.closeBtnText}>✕</Text>
-            </TouchableOpacity>
-          </View>
+          <SheetHeader
+            title={t('scheduleModal.title')}
+            subtitle={t('scheduleModal.scheduleFor', { name: client.name })}
+            onClose={requestClose}
+            closeDisabled={saving}
+          />
 
           <ScrollView
             style={[styles.body, primarySavedPendingFamily && { opacity: 0.65 }]}
@@ -622,33 +617,13 @@ const ScheduleModal: React.FC<ScheduleModalProps> = ({
               {t('scheduleModal.products')}
             </Text>
             {catalogProducts.map((p) => (
-              <View key={p.id} style={styles.productRow}>
-                <ProductLabel
-                  value={p.emoji}
-                  label={p.label}
-                  size={Math.round(18 * fontScale)}
-                  style={styles.productLabel}
-                />
-                <View style={styles.qtyControls}>
-                  <TouchableOpacity
-                    onPress={() => adjustQty(p.id, -1)}
-                    style={styles.qtyBtn}
-                  >
-                    <Text style={styles.qtyBtnText}>-</Text>
-                  </TouchableOpacity>
-                  <Text style={styles.qtyValue}>
-                    {localProducts[p.id] || 0}
-                  </Text>
-                  <TouchableOpacity
-                    onPress={() => adjustQty(p.id, 1)}
-                    style={[styles.qtyBtn, styles.qtyBtnPlus]}
-                  >
-                    <Text style={[styles.qtyBtnText, styles.qtyBtnPlusText]}>
-                      +
-                    </Text>
-                  </TouchableOpacity>
-                </View>
-              </View>
+              <ProductQuantityRow
+                key={p.id}
+                icon={p.emoji}
+                label={p.label}
+                quantity={localProducts[p.id] || 0}
+                onAdjust={(delta) => adjustQty(p.id, delta)}
+              />
             ))}
 
             {/* Notes */}
@@ -713,44 +688,13 @@ const getStyles = (colors: ThemeColors, isTablet: boolean, modalWidth?: number, 
     alignSelf: 'center' as const,
     width: isTablet ? modalWidth : ('100%' as const),
   },
-  header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    padding: s(16),
-    borderBottomWidth: 1,
-    borderBottomColor: colors.cardBorder,
-  },
-  headerTitle: {
-    fontSize: s(20),
-    fontWeight: '700',
-    color: colors.textPrimary,
-  },
-  headerSubtitle: {
-    fontSize: s(15),
-    color: colors.textMuted,
-    marginTop: s(2),
-  },
-  closeBtn: {
-    width: s(32),
-    height: s(32),
-    borderRadius: s(16),
-    backgroundColor: colors.sectionBackground,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  closeBtnText: {
-    fontSize: s(18),
-    color: colors.textMuted,
-  },
   body: {
     padding: s(16),
   },
   sectionTitle: {
     fontSize: s(15),
-    fontWeight: '700',
-    color: colors.textMuted,
-    textTransform: 'uppercase',
+    fontWeight: '600',
+    color: colors.textSecondary,
     marginBottom: s(10),
   },
   addressSection: {
@@ -933,49 +877,6 @@ const getStyles = (colors: ThemeColors, isTablet: boolean, modalWidth?: number, 
     color: colors.primary,
     fontWeight: '600',
     paddingVertical: s(4),
-  },
-  productRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingVertical: s(8),
-    borderBottomWidth: 1,
-    borderBottomColor: colors.sectionBackground,
-  },
-  productLabel: {
-    fontSize: s(16),
-    color: colors.textSecondary,
-  },
-  qtyControls: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: s(12),
-  },
-  qtyBtn: {
-    width: s(32),
-    height: s(32),
-    borderRadius: s(8),
-    backgroundColor: colors.sectionBackground,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  qtyBtnPlus: {
-    backgroundColor: colors.primary,
-  },
-  qtyBtnText: {
-    fontSize: s(20),
-    fontWeight: '700',
-    color: colors.textSecondary,
-  },
-  qtyBtnPlusText: {
-    color: colors.textWhite,
-  },
-  qtyValue: {
-    fontSize: s(18),
-    fontWeight: '700',
-    color: colors.textPrimary,
-    minWidth: s(24),
-    textAlign: 'center',
   },
   notesInput: {
     backgroundColor: colors.inputBackground,

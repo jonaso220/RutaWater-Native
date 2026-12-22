@@ -43,8 +43,8 @@ interface ProfilesModalProps {
   // 'manage' (Ajustes): cada reparto muestra sus opciones.
   // 'quick' (chip del Inicio): lista corta para cambiar; opciones solo en el activo.
   mode?: 'manage' | 'quick';
-  /** Abre directo en compartir el reparto principal. */
-  startOnPrimary?: boolean;
+  /** Abre directo en invitar al reparto en uso. */
+  startOnInvite?: boolean;
 }
 
 const MAX_NAME_LENGTH = 80;
@@ -53,7 +53,7 @@ type SheetProps = Required<Omit<ProfilesModalProps, 'visible'>> & {
   backRef: React.MutableRefObject<(() => void) | null>;
 };
 
-const ProfilesSheet: React.FC<SheetProps> = ({ onClose, mode, startOnPrimary, backRef }) => {
+const ProfilesSheet: React.FC<SheetProps> = ({ onClose, mode, startOnInvite, backRef }) => {
   const { t } = useTranslation();
   const { colors } = useTheme();
   const { user, groupData } = useAuthContext();
@@ -80,9 +80,11 @@ const ProfilesSheet: React.FC<SheetProps> = ({ onClose, mode, startOnPrimary, ba
   const isPremium = useSubscriptionStore((st) => st.isPremium);
   const subscriptionLoading = useSubscriptionStore((st) => st.loading || st.promoLoading);
 
-  const [view, setView] = useState<Step>(
-    startOnPrimary ? { name: 'invite', id: PRIMARY_PROFILE_ID } : { name: 'list' },
+  // La primera pantalla de esta apertura: desde ahí, Atrás cierra.
+  const [entry] = useState<Step>(
+    startOnInvite ? { name: 'invite', id: activeProfileId } : { name: 'list' },
   );
+  const [view, setView] = useState<Step>(entry);
   const [nameDraft, setNameDraft] = useState('');
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
@@ -135,13 +137,12 @@ const ProfilesSheet: React.FC<SheetProps> = ({ onClose, mode, startOnPrimary, ba
     onClose();
   };
 
-  const isEntryView = view.name === 'list'
-    || (startOnPrimary && view.name === 'invite' && view.id === PRIMARY_PROFILE_ID);
+  const isEntryView = view.name === 'list' || view === entry;
 
   const handleBack = async () => {
     if (busyRef.current || !await saveName()) return;
     if (isEntryView) onClose();
-    else show(startOnPrimary ? { name: 'invite', id: PRIMARY_PROFILE_ID } : { name: 'list' });
+    else show(entry);
   };
 
   useEffect(() => {
@@ -537,10 +538,14 @@ const ProfilesSheet: React.FC<SheetProps> = ({ onClose, mode, startOnPrimary, ba
                 returnKeyType="done"
                 onSubmitEditing={handleSaveName}
               />
-              {renderPrimaryButton(t('save'), handleSaveName, !nameDraft.trim())}
+              {renderPrimaryButton(
+                t('save'),
+                handleSaveName,
+                !nameDraft.trim() || nameDraft.trim() === profile.name,
+              )}
               {!profile.isPrimary && (
                 <TouchableOpacity
-                  style={styles.dangerBtn}
+                  style={[styles.dangerBtn, styles.deleteBtn]}
                   onPress={() => handleDelete(profile)}
                   disabled={busy}
                   accessibilityRole="button"
@@ -564,7 +569,7 @@ const ProfilesSheet: React.FC<SheetProps> = ({ onClose, mode, startOnPrimary, ba
  * la misma ventana porque iOS no puede abrir un segundo modal encima.
  */
 const ProfilesModal: React.FC<ProfilesModalProps> = ({
-  visible, onClose, mode = 'manage', startOnPrimary = false,
+  visible, onClose, mode = 'manage', startOnInvite = false,
 }) => {
   // El botón Atrás de Android vuelve un paso; en la primera pantalla, cierra.
   const backRef = useRef<(() => void) | null>(null);
@@ -584,7 +589,7 @@ const ProfilesModal: React.FC<ProfilesModalProps> = ({
         key={session.count}
         onClose={onClose}
         mode={mode}
-        startOnPrimary={startOnPrimary}
+        startOnInvite={startOnInvite}
         backRef={backRef}
       />
     </ModalOverlay>
@@ -697,6 +702,7 @@ const getStyles = (colors: ThemeColors, isTablet: boolean, modalWidth: number | 
       justifyContent: 'center',
       paddingHorizontal: s(16),
     },
+    deleteBtn: { marginTop: s(48) },
     dangerText: { fontSize: s(16), fontWeight: '700', color: colors.danger },
     success: {
       padding: s(12),

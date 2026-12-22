@@ -10,6 +10,7 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import ModalOverlay from './ModalOverlay';
+import SheetHeader from './SheetHeader';
 import DateTimePicker, { DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import { FREQUENCIES, Frequency, getFreqLabel } from '../constants/products';
 import { useTheme } from '../theme/ThemeContext';
@@ -80,12 +81,7 @@ const FrequencyEditModal: React.FC<FrequencyEditModalProps> = ({
         style={styles.overlay}
       >
         <View style={styles.modal}>
-          <View style={styles.header}>
-            <Text style={styles.headerTitle}>{t('editModal.frequency')}</Text>
-            <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
-              <Text style={styles.closeBtnText}>✕</Text>
-            </TouchableOpacity>
-          </View>
+          <SheetHeader title={t('editModal.frequency')} onClose={onClose} />
 
           <ScrollView style={styles.body} keyboardShouldPersistTaps="handled">
             <View style={styles.freqGrid}>
@@ -199,40 +195,13 @@ const getStyles = (colors: ThemeColors, isTablet: boolean, modalWidth?: number, 
     alignSelf: 'center' as const,
     width: isTablet ? modalWidth : ('100%' as const),
   },
-  header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    padding: s(16),
-    borderBottomWidth: 1,
-    borderBottomColor: colors.cardBorder,
-  },
-  headerTitle: {
-    fontSize: s(18),
-    fontWeight: '700',
-    color: colors.textPrimary,
-    flex: 1,
-  },
-  closeBtn: {
-    width: s(32),
-    height: s(32),
-    borderRadius: s(16),
-    backgroundColor: colors.sectionBackground,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  closeBtnText: {
-    fontSize: s(18),
-    color: colors.textMuted,
-  },
   body: {
     padding: s(16),
   },
   sectionTitle: {
     fontSize: s(15),
-    fontWeight: '700',
-    color: colors.textMuted,
-    textTransform: 'uppercase',
+    fontWeight: '600',
+    color: colors.textSecondary,
     marginBottom: s(12),
   },
   freqGrid: {

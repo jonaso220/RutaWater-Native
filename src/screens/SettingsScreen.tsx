@@ -76,7 +76,7 @@ const SettingsScreen = () => {
   const [productsModalVisible, setProductsModalVisible] = useState(false);
   const [profilesModalVisible, setProfilesModalVisible] = useState(false);
   const [whatsappModalVisible, setWhatsappModalVisible] = useState(false);
-  const [profilesStartOnPrimary, setProfilesStartOnPrimary] = useState(false);
+  const [profilesStartOnInvite, setProfilesStartOnInvite] = useState(false);
   const [moveDayModalVisible, setMoveDayModalVisible] = useState(false);
   const [broadcastModalVisible, setBroadcastModalVisible] = useState(false);
   const activeProfile = useProfileStore((s) => s.activeProfile);
@@ -92,10 +92,8 @@ const SettingsScreen = () => {
   const userEmail = firebaseUser?.email || '';
   const userDisplayName = firebaseUser?.displayName || '';
 
-  const primaryName = useProfileStore((s) => s.profiles.find((p) => p.isPrimary)?.name)
-    || t('settings.defaultPrimaryProfile');
-  const openProfiles = (startOnPrimary: boolean) => {
-    setProfilesStartOnPrimary(startOnPrimary);
+  const openProfiles = (startOnInvite: boolean) => {
+    setProfilesStartOnInvite(startOnInvite);
     setProfilesModalVisible(true);
   };
 
@@ -392,8 +390,8 @@ const SettingsScreen = () => {
           />
           <SettingsRow
             icon="people-outline"
-            title={t('routes.sharePrimary', { name: primaryName })}
-            subtitle={t('routes.sharePrimarySubtitle')}
+            title={t('routes.shareActive', { name: activeProfileName })}
+            subtitle={t('routes.shareActiveSubtitle')}
             onPress={() => openProfiles(true)}
           />
         </View>
@@ -534,7 +532,7 @@ const SettingsScreen = () => {
     <ProfilesModal
       visible={profilesModalVisible}
       onClose={() => setProfilesModalVisible(false)}
-      startOnPrimary={profilesStartOnPrimary}
+      startOnInvite={profilesStartOnInvite}
     />
     <WhatsAppTemplatesModal
       visible={whatsappModalVisible}

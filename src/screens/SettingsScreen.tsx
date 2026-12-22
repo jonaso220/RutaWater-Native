@@ -14,6 +14,7 @@ import {
   KeyboardAvoidingView,
 } from 'react-native';
 import ModalOverlay from '../components/ModalOverlay';
+import SettingsRow from '../components/SettingsRow';
 import { getModalWidth } from '../utils/helpers';
 import { formatShortDate } from '../utils/format';
 import { useAuthContext } from '../context/AuthContext';
@@ -280,10 +281,7 @@ const SettingsScreen = () => {
 
       {/* Subscription status */}
       <View style={styles.section}>
-        <View style={styles.sectionHeader}>
-          <Ionicons name="diamond-outline" size={20} color={colors.primary} />
-          <Text style={styles.sectionTitle}>{t('settings.subscription')}</Text>
-        </View>
+        <Text style={styles.groupHeading}>{t('settings.subscription')}</Text>
         {isPremium ? (
           <View style={styles.premiumCard}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
@@ -346,10 +344,7 @@ const SettingsScreen = () => {
           premiumOverrides remain active and are represented in the card above. */}
       {canRedeemDeveloperPromo && (
         <View style={styles.section}>
-          <View style={styles.sectionHeader}>
-            <Ionicons name="gift-outline" size={20} color={colors.warningDark} />
-            <Text style={styles.sectionTitle}>{t('settings.promoCode')}</Text>
-          </View>
+          <Text style={styles.groupHeading}>{t('settings.promoCode')}</Text>
           {hasPromo ? (
             <View style={styles.premiumCard}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
@@ -388,224 +383,155 @@ const SettingsScreen = () => {
         </View>
       )}
 
-      {/* Management group heading */}
-      <Text style={styles.groupHeading}>{t('settings.managementGroup')}</Text>
-
-      {/* Management — consolidated list (Family group / Repartos / Products / WhatsApp) */}
       <View style={styles.section}>
-        <View style={styles.mgmtCard}>
-          {/* Grupo Familiar */}
-          <TouchableOpacity style={styles.mgmtRow} onPress={() => setGroupModalVisible(true)} activeOpacity={0.6}>
-            <Ionicons name="people-outline" size={22} color={colors.primary} style={styles.mgmtIcon} />
-            <View style={styles.mgmtRowText}>
-              <Text style={styles.mgmtRowTitle}>{t('settings.familyGroup')}</Text>
-              <Text style={styles.mgmtRowSubtitle} numberOfLines={2}>{t('settings.familyGroupSubtitle')}</Text>
-            </View>
-            <Ionicons name="chevron-forward" size={18} color={colors.textHint} />
-          </TouchableOpacity>
-
-          <View style={styles.mgmtDivider} />
-
-          {/* Repartos */}
-          <TouchableOpacity style={styles.mgmtRow} onPress={() => setProfilesModalVisible(true)} activeOpacity={0.6}>
-            <Ionicons name="git-branch-outline" size={22} color={colors.primary} style={styles.mgmtIcon} />
-            <View style={styles.mgmtRowText}>
-              <Text style={styles.mgmtRowTitle}>{t('settings.profilesTitle')}</Text>
-              <Text style={styles.mgmtRowSubtitle} numberOfLines={2}>{t('settings.profilesSubtitle')}</Text>
-            </View>
-            {activeProfile ? <Text style={styles.mgmtRowValue} numberOfLines={1}>{activeProfile.name}</Text> : null}
-            <Ionicons name="chevron-forward" size={18} color={colors.textHint} />
-          </TouchableOpacity>
-
-          <View style={styles.mgmtDivider} />
-
-          {/* Mapa del reparto */}
-          <TouchableOpacity style={styles.mgmtRow} onPress={() => navigation.navigate('RouteMap')} activeOpacity={0.6}>
-            <Ionicons name="map-outline" size={22} color={colors.primary} style={styles.mgmtIcon} />
-            <View style={styles.mgmtRowText}>
-              <Text style={styles.mgmtRowTitle}>{t('routeMap.title')}</Text>
-              <Text style={styles.mgmtRowSubtitle} numberOfLines={2}>{t('routeMap.subtitle')}</Text>
-            </View>
-            <Ionicons name="chevron-forward" size={18} color={colors.textHint} />
-          </TouchableOpacity>
-
-          <View style={styles.mgmtDivider} />
-
-          {/* Productos */}
-          <TouchableOpacity style={styles.mgmtRow} onPress={() => setProductsModalVisible(true)} activeOpacity={0.6}>
-            <Ionicons name="cube-outline" size={22} color={colors.primary} style={styles.mgmtIcon} />
-            <View style={styles.mgmtRowText}>
-              <Text style={styles.mgmtRowTitle}>{t('settings.productsTitle')}</Text>
-              <Text style={styles.mgmtRowSubtitle} numberOfLines={2}>{t('settings.productsSubtitle')}</Text>
-            </View>
-            <Ionicons name="chevron-forward" size={18} color={colors.textHint} />
-          </TouchableOpacity>
-
-          <View style={styles.mgmtDivider} />
-
-          {/* Mensajes WhatsApp */}
-          <TouchableOpacity style={styles.mgmtRow} onPress={() => setWhatsappModalVisible(true)} activeOpacity={0.6}>
-            <Ionicons name="logo-whatsapp" size={22} color={colors.successDark} style={styles.mgmtIcon} />
-            <View style={styles.mgmtRowText}>
-              <Text style={styles.mgmtRowTitle}>{t('settings.whatsappMessages')}</Text>
-              <Text style={styles.mgmtRowSubtitle} numberOfLines={2}>{t('settings.whatsappSubtitle')}</Text>
-            </View>
-            <Ionicons name="chevron-forward" size={18} color={colors.textHint} />
-          </TouchableOpacity>
-
-          <View style={styles.mgmtDivider} />
-
-          {/* Comunicado general */}
-          <TouchableOpacity style={styles.mgmtRow} onPress={() => setBroadcastModalVisible(true)} activeOpacity={0.6}>
-            <Ionicons name="megaphone-outline" size={22} color={colors.successDark} style={styles.mgmtIcon} />
-            <View style={styles.mgmtRowText}>
-              <Text style={styles.mgmtRowTitle}>{t('dayTools.broadcastTitle')}</Text>
-              <Text style={styles.mgmtRowSubtitle} numberOfLines={2}>{t('dayTools.broadcastSubtitle')}</Text>
-            </View>
-            <Ionicons name="chevron-forward" size={18} color={colors.textHint} />
-          </TouchableOpacity>
-
-          <View style={styles.mgmtDivider} />
-
-          {/* Pasar un día a otra fecha */}
-          <TouchableOpacity style={styles.mgmtRow} onPress={() => setMoveDayModalVisible(true)} activeOpacity={0.6}>
-            <Ionicons name="calendar-outline" size={22} color={colors.primary} style={styles.mgmtIcon} />
-            <View style={styles.mgmtRowText}>
-              <Text style={styles.mgmtRowTitle}>{t('dayTools.moveTitle')}</Text>
-              <Text style={styles.mgmtRowSubtitle} numberOfLines={2}>{t('dayTools.moveSubtitle')}</Text>
-            </View>
-            <Ionicons name="chevron-forward" size={18} color={colors.textHint} />
-          </TouchableOpacity>
+        <Text style={styles.groupHeading}>{t('settings.groupRoute')}</Text>
+        <View style={styles.groupCard}>
+          <SettingsRow
+            icon="git-branch-outline"
+            title={t('settings.profilesTitle')}
+            subtitle={t('settings.profilesSubtitle')}
+            value={activeProfile?.name}
+            onPress={() => setProfilesModalVisible(true)}
+            first
+          />
+          <SettingsRow
+            icon="cube-outline"
+            title={t('settings.productsTitle')}
+            subtitle={t('settings.productsSubtitle')}
+            onPress={() => setProductsModalVisible(true)}
+          />
+          <SettingsRow
+            icon="people-outline"
+            title={t('settings.familyGroup')}
+            subtitle={t('settings.familyGroupSubtitle')}
+            onPress={() => setGroupModalVisible(true)}
+          />
         </View>
       </View>
 
-      {/* Ubicación en vivo: el mismo link de 20 minutos que «En camino», para compartirlo con cualquiera */}
       <View style={styles.section}>
-        <View style={styles.sectionHeader}>
-          <Ionicons name="navigate" size={20} color={colors.textMuted} />
-          <Text style={styles.sectionTitle}>{t('settings.liveTrackingTitle')}</Text>
+        <Text style={styles.groupHeading}>{t('settings.groupMessages')}</Text>
+        <View style={styles.groupCard}>
+          <SettingsRow
+            icon="logo-whatsapp"
+            title={t('settings.whatsappMessages')}
+            subtitle={t('settings.whatsappSubtitle')}
+            onPress={() => setWhatsappModalVisible(true)}
+            first
+          />
+          <SettingsRow
+            icon="megaphone-outline"
+            title={t('dayTools.broadcastTitle')}
+            subtitle={t('dayTools.broadcastSubtitle')}
+            onPress={() => setBroadcastModalVisible(true)}
+          />
         </View>
-        <View style={styles.sectionCard}>
-          <TouchableOpacity
+      </View>
+
+      <View style={styles.section}>
+        <Text style={styles.groupHeading}>{t('settings.groupDayTools')}</Text>
+        <View style={styles.groupCard}>
+          <SettingsRow
+            icon="map-outline"
+            title={t('routeMap.title')}
+            subtitle={t('routeMap.subtitle')}
+            onPress={() => navigation.navigate('RouteMap')}
+            first
+          />
+          <SettingsRow
+            icon="calendar-outline"
+            title={t('dayTools.moveTitle')}
+            subtitle={t('dayTools.moveSubtitle')}
+            onPress={() => setMoveDayModalVisible(true)}
+          />
+          {/* El mismo link de 20 minutos que «En camino», para compartirlo con cualquiera */}
+          <SettingsRow
+            icon="navigate-outline"
+            title={t('settings.liveTrackingShare')}
+            subtitle={t('settings.liveTrackingHint')}
             onPress={handleShareTrackingLink}
-            style={[styles.exportBtn, sharingLink && { opacity: 0.6 }]}
-            disabled={sharingLink}
-            accessibilityRole="button"
-          >
-            {sharingLink ? (
-              <ActivityIndicator size="small" color={colors.primary} />
-            ) : (
-              <Ionicons name="share-social-outline" size={18} color={colors.primary} />
-            )}
-            <Text style={styles.exportBtnText}>{t('settings.liveTrackingShare')}</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
+            loading={sharingLink}
+            action
+          />
+          <SettingsRow
+            icon="stop-circle-outline"
+            title={t('settings.liveTrackingStop')}
             onPress={handleStopTracking}
-            style={[styles.exportBtn, { marginTop: 8 }]}
-            accessibilityRole="button"
-          >
-            <Ionicons name="stop-circle-outline" size={18} color={colors.primary} />
-            <Text style={styles.exportBtnText}>{t('settings.liveTrackingStop')}</Text>
-          </TouchableOpacity>
-          <Text style={styles.cardGroupHint}>{t('settings.liveTrackingHint')}</Text>
+            action
+          />
         </View>
       </View>
 
-      {/* Export & Maintenance */}
       <View style={styles.section}>
-        <View style={styles.sectionHeader}>
-          <Ionicons name="construct" size={20} color={colors.textMuted} />
-          <Text style={styles.sectionTitle}>{t('settings.tools')}</Text>
-        </View>
-        <View style={styles.sectionCard}>
-          {/* Export */}
-          <Text style={styles.cardGroupTitle}>{t('settings.exportDataTitle')}</Text>
+        <Text style={styles.groupHeading}>{t('settings.groupData')}</Text>
+        <View style={styles.groupCard}>
           {isPremium ? (
-            <View style={styles.cardGroupContent}>
-              <TouchableOpacity onPress={handleExportCSV} style={styles.exportBtn}>
-                <Ionicons name="share-outline" size={18} color={colors.primary} />
-                <Text style={styles.exportBtnText}>{t('settings.exportCSV')}</Text>
-              </TouchableOpacity>
-              <TouchableOpacity onPress={handleExportJSON} style={styles.exportBtn}>
-                <Ionicons name="save-outline" size={18} color={colors.primary} />
-                <Text style={styles.exportBtnText}>{t('settings.exportJSON')}</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
+            <>
+              <SettingsRow
+                icon="share-outline"
+                title={t('settings.exportCSV')}
+                onPress={handleExportCSV}
+                action
+                first
+              />
+              <SettingsRow
+                icon="save-outline"
+                title={t('settings.exportJSON')}
+                onPress={handleExportJSON}
+                action
+              />
+              <SettingsRow
+                icon="cloud-upload-outline"
+                title={restoring ? t('settings.restoreWorking') : t('settings.restoreJSON')}
+                subtitle={t('settings.restoreHint')}
                 onPress={handleRestoreJSON}
-                style={[styles.exportBtn, restoring && { opacity: 0.6 }]}
-                disabled={restoring}
-              >
-                {restoring ? (
-                  <ActivityIndicator size="small" color={colors.primary} />
-                ) : (
-                  <Ionicons name="cloud-upload-outline" size={18} color={colors.primary} />
-                )}
-                <Text style={styles.exportBtnText}>
-                  {restoring ? t('settings.restoreWorking') : t('settings.restoreJSON')}
-                </Text>
-              </TouchableOpacity>
-              <Text style={styles.cardGroupHint}>{t('settings.restoreHint')}</Text>
-            </View>
+                loading={restoring}
+                action
+              />
+            </>
           ) : (
-            <View style={styles.lockedCard}>
-              <Ionicons name="lock-closed" size={24} color={colors.textHint} />
-              <Text style={styles.lockedText}>
-                {t('settings.exportPremiumMsg')}
-              </Text>
-              <TouchableOpacity
-                onPress={() => navigation.navigate('Paywall')}
-                style={styles.upgradeBtn}
-              >
-                <Ionicons name="diamond" size={16} color="#FFFFFF" />
-                <Text style={styles.upgradeBtnText}>{t('settings.getPremium')}</Text>
-              </TouchableOpacity>
-            </View>
+            <SettingsRow
+              icon="share-outline"
+              title={t('settings.exportDataTitle')}
+              subtitle={t('settings.exportPremiumMsg')}
+              onPress={() => navigation.navigate('Paywall')}
+              locked
+              first
+            />
           )}
-
           {/* Con menos de 2 clientes no puede haber duplicados. */}
           {canManageActiveProfile && clientCount >= 2 && (
-            <>
-              <View style={styles.templateDivider} />
-
-              {/* Maintenance */}
-              <Text style={styles.cardGroupTitle}>{t('settings.maintenance')}</Text>
-              <TouchableOpacity onPress={handleCleanupDuplicates} style={styles.exportBtn}>
-                <Ionicons name="copy-outline" size={18} color={colors.primary} />
-                <Text style={styles.exportBtnText}>{t('settings.cleanDuplicates')}</Text>
-              </TouchableOpacity>
-              <Text style={styles.cardGroupHint}>
-                {t('settings.cleanDuplicatesHint')}
-              </Text>
-            </>
+            <SettingsRow
+              icon="copy-outline"
+              title={t('settings.cleanDuplicates')}
+              subtitle={t('settings.cleanDuplicatesHint')}
+              onPress={handleCleanupDuplicates}
+              action
+            />
           )}
         </View>
       </View>
 
-      {/* Account actions */}
       <View style={styles.section}>
-        <View style={styles.sectionHeader}>
-          <Ionicons name="person-circle-outline" size={20} color={colors.textMuted} />
-          <Text style={styles.sectionTitle}>{t('settings.account')}</Text>
-        </View>
-        <View style={styles.sectionCard}>
-          <TouchableOpacity onPress={onSignOut} style={styles.signOutBtn}>
-            <Ionicons name="log-out-outline" size={20} color={colors.danger} />
-            <Text style={styles.signOutText}>{t('settings.signOut')}</Text>
-          </TouchableOpacity>
-
-          <View style={styles.templateDivider} />
-
-          <TouchableOpacity
+        <Text style={styles.groupHeading}>{t('settings.account')}</Text>
+        <View style={styles.groupCard}>
+          <SettingsRow
+            icon="log-out-outline"
+            title={t('settings.signOut')}
+            onPress={onSignOut}
+            color={colors.danger}
+            action
+            first
+          />
+          <SettingsRow
+            icon="trash-outline"
+            title={t('settings.deleteAccount')}
+            subtitle={t('settings.deleteAccountHint')}
             onPress={handleDeleteAccount}
-            style={styles.deleteAccountBtn}
             disabled={loading}
-          >
-            <Ionicons name="trash-outline" size={18} color={colors.textHint} />
-            <Text style={styles.deleteAccountText}>{t('settings.deleteAccount')}</Text>
-          </TouchableOpacity>
-          <Text style={styles.deleteAccountHint}>
-            {t('settings.deleteAccountHint')}
-          </Text>
+            color={colors.textMuted}
+            action
+          />
         </View>
       </View>
 
@@ -850,99 +776,19 @@ const getStyles = (colors: ThemeColors, scale: number = 1, isTablet: boolean = f
     paddingTop: s(20),
     paddingBottom: s(4),
   },
-  sectionHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: s(8),
-    marginBottom: s(4),
-  },
-  sectionTitle: {
-    fontSize: s(18),
-    fontWeight: '700',
-    color: colors.textPrimary,
-  },
   groupHeading: {
-    fontSize: s(12),
-    fontWeight: '700',
-    color: colors.textHint,
-    textTransform: 'uppercase',
-    letterSpacing: 1.2,
-    marginTop: s(24),
-    marginBottom: s(-8),
-    marginHorizontal: s(16),
-  },
-  mgmtCard: {
-    backgroundColor: colors.card,
-    borderRadius: s(12),
-    marginTop: s(8),
-    borderWidth: 1,
-    borderColor: colors.cardBorder,
-    overflow: 'hidden',
-  },
-  mgmtRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: s(12),
-    paddingVertical: s(13),
-    paddingHorizontal: s(16),
-  },
-  mgmtIcon: {
-    width: s(24),
-    textAlign: 'center',
-  },
-  mgmtRowText: {
-    flex: 1,
-  },
-  mgmtRowTitle: {
-    fontSize: s(16),
-    fontWeight: '700',
-    color: colors.textPrimary,
-  },
-  mgmtRowSubtitle: {
-    fontSize: s(12),
-    color: colors.textHint,
-    marginTop: s(2),
-  },
-  mgmtRowValue: {
-    fontSize: s(13),
-    color: colors.textMuted,
-    marginRight: s(4),
-    maxWidth: s(120),
-  },
-  mgmtDivider: {
-    height: 1,
-    backgroundColor: colors.cardBorder,
-    marginLeft: s(52),
-  },
-  sectionSubtitle: {
-    fontSize: s(13),
-    color: colors.textHint,
-    marginBottom: s(12),
-    marginLeft: s(28),
-  },
-  sectionCard: {
-    backgroundColor: colors.card,
-    borderRadius: s(12),
-    padding: s(16),
-    marginTop: s(8),
-    borderWidth: 1,
-    borderColor: colors.cardBorder,
-  },
-  cardGroupTitle: {
     fontSize: s(14),
     fontWeight: '700',
     color: colors.textMuted,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-    marginBottom: s(10),
+    marginBottom: s(8),
+    marginLeft: s(4),
   },
-  cardGroupContent: {
-    gap: s(8),
-  },
-  cardGroupHint: {
-    fontSize: s(12),
-    color: colors.textHint,
-    marginTop: s(6),
+  groupCard: {
+    backgroundColor: colors.card,
+    borderRadius: s(12),
+    borderWidth: 1,
+    borderColor: colors.cardBorder,
+    overflow: 'hidden',
   },
   subsectionTitle: {
     fontSize: s(15),
@@ -1133,55 +979,6 @@ const getStyles = (colors: ThemeColors, scale: number = 1, isTablet: boolean = f
     color: '#FFFFFF',
     fontWeight: '700',
     fontSize: s(16),
-  },
-  templateDivider: {
-    height: 1,
-    backgroundColor: colors.sectionBackground,
-    marginVertical: s(14),
-  },
-  exportBtn: {
-    flexDirection: 'row',
-    gap: s(8),
-    backgroundColor: colors.primaryLighter,
-    paddingVertical: s(12),
-    paddingHorizontal: s(14),
-    borderRadius: s(10),
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: colors.primaryBorder,
-  },
-  exportBtnText: {
-    color: colors.primary,
-    fontWeight: '700',
-    fontSize: s(15),
-  },
-  signOutBtn: {
-    flexDirection: 'row',
-    gap: s(10),
-    paddingVertical: s(12),
-    alignItems: 'center',
-  },
-  signOutText: {
-    color: colors.danger,
-    fontWeight: '700',
-    fontSize: s(16),
-  },
-  deleteAccountBtn: {
-    flexDirection: 'row',
-    gap: s(10),
-    paddingVertical: s(12),
-    alignItems: 'center',
-  },
-  deleteAccountText: {
-    color: colors.textHint,
-    fontWeight: '600',
-    fontSize: s(14),
-  },
-  deleteAccountHint: {
-    color: colors.textHint,
-    fontSize: s(13),
-    textAlign: 'center',
-    marginTop: s(4),
   },
   premiumCard: {
     backgroundColor: colors.primaryLighter,

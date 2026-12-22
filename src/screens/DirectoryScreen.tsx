@@ -6,6 +6,8 @@ import {
   TouchableOpacity,
   StyleSheet,
   Alert,
+  Linking,
+  Platform,
   ScrollView,
 } from 'react-native';
 import { Client } from '../types';
@@ -30,7 +32,13 @@ import AddClientModal from '../components/AddClientModal';
 import RelationshipsModal from '../components/RelationshipsModal';
 import SkeletonCard from '../components/SkeletonCard';
 import DirectoryClientCard from '../components/DirectoryClientCard';
-import ClientDetailsModal from '../components/ClientDetailsModal';
+import DirectoryFilterSheet from '../components/DirectoryFilterSheet';
+import ClientDetailsModal, { ClientDetailsAction } from '../components/ClientDetailsModal';
+import HousePhotoButton from '../components/HousePhotoButton';
+import { getDayLabel } from '../constants/products';
+import { formatMoney } from '../utils/format';
+import { normalizeGoogleMapsLink } from '../utils/googleMapsLink';
+import { normalizePhone } from '../utils/helpers';
 import { useTranslation } from 'react-i18next';
 import { useTheme } from '../theme/ThemeContext';
 import { ThemeColors } from '../theme/colors';
@@ -95,6 +103,7 @@ const DirectoryScreen = () => {
   const [debtClient, setDebtClient] = useState<Client | null>(null);
   const [editClient, setEditClient] = useState<Client | null>(null);
   const [showNewClient, setShowNewClient] = useState(false);
+  const [showFilters, setShowFilters] = useState(false);
   const [relationshipClient, setRelationshipClient] = useState<Client | null>(null);
   // El cliente se conserva al cerrar para que la ventana no se vacíe mientras
   // termina la animación de salida.
@@ -235,18 +244,122 @@ const DirectoryScreen = () => {
     );
   }, [navigation, t]);
 
-  const FILTERS = [
+  // A la vista, los que piden actuar; el resto, agrupado en «Filtros».
+  const mainFilters = [
     { key: 'all', label: t('directory.filterAll') },
-    { key: 'weekly', label: t('directory.filterWeekly') },
-    { key: 'biweekly', label: t('directory.filterBiweekly') },
-    { key: 'triweekly', label: t('directory.filterTriweekly') },
-    { key: 'monthly', label: t('directory.filterMonthly') },
-    { key: 'sin_frecuencia', label: t('directory.filterOrders') },
-    { key: 'recurrencia', label: t('directory.filterRecurrence') },
-    { key: 'no_location', label: t('directory.filterNoLocation') },
     { key: 'with_debt', label: t('directory.filterDebt') },
-    { key: 'inactive', label: t('directory.filterInactive') },
-  ];
+    { key: 'no_location', label: t('directory.filterNoLocation') },
+  ].filter((f) => f.key === 'all' || f.key === activeFilter || (counts[f.key] || 0) > 0);
+
+  const filterGroups = [
+    {
+      title: t('directory.filterGroupFrequency'),
+      options: [
+        { key: 'weekly', label: t('directory.filterWeekly') },
+        { key: 'biweekly', label: t('directory.filterBiweekly') },
+        { key: 'triweekly', label: t('directory.filterTriweekly') },
+        { key: 'monthly', label: t('directory.filterMonthly') },
+        { key: 'sin_frecuencia', label: t('directory.filterOrders') },
+      ],
+    },
+    {
+      title: t('directory.filterGroupFollowUp'),
+      options: [
+        { key: 'recurrencia', label: t('directory.filterRecurrence') },
+        { key: 'inactive', label: t('directory.filterInactive') },
+      ],
+    },
+  ].map((group) => ({
+    ...group,
+    options: group.options
+      .map((option) => ({ ...option, count: counts[option.key] || 0 }))
+      .filter((option) => option.count > 0 || option.key === activeFilter),
+  })).filter((group) => group.options.length > 0);
+
+  const sheetFilter = filterGroups
+    .flatMap((group) => group.options)
+    .find((option) => option.key === activeFilter);
+
+  const sendWhatsApp = useCallback((client: Client) => {
+    if (!client.phone) return;
+    Linking.openURL(`whatsapp://send?phone=${normalizePhone(client.phone)}`).catch(() => {
+      Alert.alert(t('error'), t('directory.errorWhatsApp'));
+    });
+  }, [t]);
+
+  const callClient = (client: Client) => {
+    Linking.openURL(`tel:${client.phone}`).catch(() => {
+      Alert.alert(t('error'), t('directory.errorCall'));
+    });
+  };
+
+  const openMaps = (client: Client) => {
+    const url = client.lat && client.lng
+      ? `https://www.google.com/maps/dir/?api=1&destination=${client.lat},${client.lng}`
+      : normalizeGoogleMapsLink(client.mapsLink);
+    if (!url) {
+      Alert.alert(t('error'), t('directory.errorMapsLink'));
+      return;
+    }
+    Linking.openURL(url).catch(() => {
+      Alert.alert(t('error'), t('directory.errorMaps'));
+    });
+  };
+
+  // iOS no presenta un modal mientras otro se está cerrando: esperar a que la
+  // ficha termine de salir antes de abrir el siguiente.
+  const leaveDetails = (open: () => void) => {
+    setShowDetails(false);
+    if (Platform.OS === 'ios') setTimeout(open, 350);
+    else open();
+  };
+
+  const getDetailsActions = (client: Client): ClientDetailsAction[] => {
+    const debtTotal = getClientDebtTotal(client.id);
+    const hasFamily = Object.keys(client.relationships || {}).length > 0;
+    const actions: ClientDetailsAction[] = [];
+    if (client.phone) {
+      actions.push(
+        { key: 'call', icon: 'call-outline', label: t('directory.actions.call'), onPress: () => callClient(client) },
+        { key: 'whatsapp', icon: 'logo-whatsapp', label: t('directory.actions.whatsapp'), onPress: () => sendWhatsApp(client) },
+      );
+    }
+    if ((client.lat && client.lng) || client.mapsLink) {
+      actions.push({ key: 'map', icon: 'navigate-outline', label: t('directory.actions.map'), onPress: () => openMaps(client) });
+    }
+    actions.push(
+      {
+        key: 'schedule',
+        icon: 'calendar-outline',
+        label: client.freq === 'on_demand' || !client.visitDays?.length ? t('directory.schedule') : t('directory.addVisit'),
+        onPress: () => leaveDetails(() => setScheduleClient(client)),
+      },
+      {
+        key: 'debt',
+        icon: 'cash-outline',
+        label: debtTotal > 0 ? formatMoney(debtTotal) : t('directory.actions.debt'),
+        color: debtTotal > 0 ? colors.danger : undefined,
+        onPress: () => leaveDetails(() => setDebtClient(client)),
+      },
+      {
+        key: 'family',
+        icon: hasFamily ? 'people' : 'people-outline',
+        label: t('directory.actions.family'),
+        onPress: () => leaveDetails(() => setRelationshipClient(client)),
+      },
+    );
+    return actions;
+  };
+
+  const getDetailsSummary = (client: Client) => [
+    client.isInactive ? t('directory.inactiveBadge') : '',
+    t('freq.' + client.freq, { defaultValue: client.freq || '' }),
+    (client.visitDays || []).map((d) => getDayLabel(d)).join(', '),
+  ].filter(Boolean).join(' · ');
+
+  const currentDetails = detailsClient
+    ? clients.find((c) => c.id === detailsClient.id) || detailsClient
+    : null;
 
   const handleClone = (client: Client) => {
     // Clonar crea un doc nuevo: respeta el límite de clientes del plan free
@@ -286,14 +399,12 @@ const DirectoryScreen = () => {
       creditTotal={getClientCreditTotal(item.id)}
       showRecency={isRecurrenciaMode}
       effectiveLastActivityDate={effectiveRecencyById.get(item.id) || null}
-      isAdmin={canManage}
       onSchedule={setScheduleClient}
       onDebt={setDebtClient}
-      onRelationship={setRelationshipClient}
-      onEdit={setEditClient}
+      onWhatsApp={sendWhatsApp}
       onDetails={openDetails}
     />
-  ), [canManage, isRecurrenciaMode, effectiveRecencyById, getClientDebtTotal, getClientCreditTotal, openDetails]);
+  ), [isRecurrenciaMode, effectiveRecencyById, getClientDebtTotal, getClientCreditTotal, openDetails, sendWhatsApp]);
 
   // FlashList v2 can stall on grow transitions (empty→populated), painting
   // nothing until the user scrolls. We remount on tab focus, filter change,
@@ -360,43 +471,29 @@ const DirectoryScreen = () => {
           style={styles.filterBar}
           contentContainerStyle={styles.filterBarContent}
         >
-          {FILTERS.filter((f) => f.key === 'all' || (counts[f.key] || 0) > 0).map((f) => {
+          {mainFilters.map((f) => {
             const isActive = activeFilter === f.key;
-            const filterCount = f.key === 'all' ? counts.total || 0 : counts[f.key] || 0;
-            const isWarning = f.key === 'no_location';
-            const isDanger = f.key === 'with_debt';
-            const isRecurrencia = f.key === 'recurrencia';
+            // El total ya está en el contador de abajo.
+            const filterCount = f.key === 'all' ? 0 : counts[f.key] || 0;
             return (
               <TouchableOpacity
                 key={f.key}
                 style={[
                   styles.filterChip,
                   isActive && styles.filterChipActive,
-                  isActive && isWarning && styles.filterChipWarning,
-                  isActive && isDanger && styles.filterChipDanger,
-                  isActive && isRecurrencia && styles.filterChipRecurrencia,
+                  isActive && f.key === 'with_debt' && styles.filterChipDanger,
                 ]}
-                onPress={() => setActiveFilter(activeFilter === f.key ? 'all' : f.key)}
+                onPress={() => setActiveFilter(isActive ? 'all' : f.key)}
                 accessibilityRole="button"
-                accessibilityLabel={`${f.label}: ${filterCount}`}
+                accessibilityLabel={`${f.label}: ${f.key === 'all' ? counts.total || 0 : filterCount}`}
                 accessibilityState={{ selected: isActive }}
               >
-                <Text
-                  style={[
-                    styles.filterChipText,
-                    isActive && styles.filterChipTextActive,
-                  ]}
-                >
+                <Text style={[styles.filterChipText, isActive && styles.filterChipTextActive]}>
                   {f.label}
                 </Text>
-                {(counts[f.key] || 0) > 0 && (
-                  <Text
-                    style={[
-                      styles.filterChipCount,
-                      isActive && styles.filterChipCountActive,
-                    ]}
-                  >
-                    {counts[f.key]}
+                {filterCount > 0 && (
+                  <Text style={[styles.filterChipCount, isActive && styles.filterChipCountActive]}>
+                    {filterCount}
                   </Text>
                 )}
               </TouchableOpacity>
@@ -407,9 +504,26 @@ const DirectoryScreen = () => {
       </View>
 
       <View style={[styles.countRow, contentRail.rail]}>
-        <Text style={styles.countBadge}>
+        <Text style={styles.countText} numberOfLines={1}>
           {t('directory.clientCount', { count: filteredClients.length })} {activeFilter !== 'all' ? t('directory.ofTotal', { total: counts.total }) : t('directory.inDirectory')}
         </Text>
+        {filterGroups.length > 0 && (
+          <TouchableOpacity
+            style={[styles.filterButton, !!sheetFilter && styles.filterButtonActive]}
+            onPress={() => setShowFilters(true)}
+            accessibilityRole="button"
+            accessibilityLabel={sheetFilter ? `${t('directory.filters')}: ${sheetFilter.label}` : t('directory.filters')}
+          >
+            <Ionicons
+              name="options-outline"
+              size={Math.round(18 * fontScale)}
+              color={sheetFilter ? colors.textWhite : colors.primaryText}
+            />
+            <Text style={[styles.filterButtonText, !!sheetFilter && styles.filterButtonTextActive]} numberOfLines={1}>
+              {sheetFilter ? sheetFilter.label : t('directory.filters')}
+            </Text>
+          </TouchableOpacity>
+        )}
       </View>
 
       {/* Client list — avoid mounting FlashList with empty data while
@@ -486,16 +600,28 @@ const DirectoryScreen = () => {
         />
       )}
 
-      {/* Datos del cliente: los mismos que se ven y comparten desde Inicio */}
-      {detailsClient && (
+      {/* Ficha del cliente: datos para compartir y todas las acciones */}
+      {currentDetails && (
         <ClientDetailsModal
           visible={showDetails}
-          client={clients.find((c) => c.id === detailsClient.id) || detailsClient}
+          client={currentDetails}
           onClose={() => setShowDetails(false)}
-          onEdit={canManage ? () => setEditClient(detailsClient) : undefined}
+          onEdit={canManage ? () => leaveDetails(() => setEditClient(currentDetails)) : undefined}
+          summary={getDetailsSummary(currentDetails)}
+          actions={getDetailsActions(currentDetails)}
+          extra={<HousePhotoButton key={currentDetails.id} client={currentDetails} fontScale={fontScale} />}
           fontScale={fontScale}
         />
       )}
+
+      <DirectoryFilterSheet
+        visible={showFilters}
+        groups={filterGroups}
+        activeFilter={activeFilter}
+        onSelect={setActiveFilter}
+        onClose={() => setShowFilters(false)}
+        fontScale={fontScale}
+      />
 
       {/* Relationships Modal */}
       <RelationshipsModal
@@ -568,14 +694,8 @@ const getStyles = (colors: ThemeColors, scale: number = 1, isWide: boolean = fal
   filterChipActive: {
     backgroundColor: colors.primary,
   },
-  filterChipWarning: {
-    backgroundColor: colors.warningYellow,
-  },
   filterChipDanger: {
     backgroundColor: colors.danger,
-  },
-  filterChipRecurrencia: {
-    backgroundColor: colors.warning,
   },
   filterChipText: {
     fontSize: isWide ? s(14) : s(13),
@@ -607,19 +727,39 @@ const getStyles = (colors: ThemeColors, scale: number = 1, isWide: boolean = fal
     maxWidth: WIDE_CONTENT_MAX_WIDTH,
     alignSelf: 'center',
     flexDirection: 'row',
-    justifyContent: 'flex-end',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: s(12),
     paddingHorizontal: s(12),
     marginTop: s(8),
   },
-  countBadge: {
-    fontSize: s(12),
-    fontWeight: '600',
+  countText: {
+    flex: 1,
+    fontSize: s(14),
     color: colors.textMuted,
-    backgroundColor: colors.sectionBackground,
-    paddingHorizontal: s(10),
-    paddingVertical: s(4),
+    marginLeft: s(4),
+  },
+  filterButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: s(6),
+    minHeight: s(44),
+    maxWidth: '62%',
+    paddingHorizontal: s(14),
     borderRadius: s(12),
-    overflow: 'hidden',
+    backgroundColor: colors.primaryLight,
+  },
+  filterButtonActive: {
+    backgroundColor: colors.primary,
+  },
+  filterButtonText: {
+    flexShrink: 1,
+    fontSize: s(14),
+    fontWeight: '700',
+    color: colors.primaryText,
+  },
+  filterButtonTextActive: {
+    color: colors.textWhite,
   },
   listContent: {
     width: '100%',

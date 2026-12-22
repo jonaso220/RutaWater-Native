@@ -1,6 +1,7 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   View, Text, TouchableOpacity, StyleSheet, FlatList, Platform, Pressable,
+  NativeScrollEvent, NativeSyntheticEvent,
 } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import Ionicons from 'react-native-vector-icons/Ionicons';
@@ -39,10 +40,17 @@ type DetailRow =
 
 const EMPTY_DAY: CalendarDay = { dateKey: '', visits: [], notes: [], payments: [] };
 
-const monthOf = (dateKey: string) => {
+/** Meses contados desde el año 0, para sumar y restar sin mirar el año. */
+const monthNumberOf = (dateKey: string): number => {
   const date = parseDateKey(dateKey) || new Date();
-  return { year: date.getFullYear(), month: date.getMonth() };
+  return date.getFullYear() * 12 + date.getMonth();
 };
+
+// Cinco años para cada lado. La lista solo dibuja el mes a la vista y sus vecinos.
+const MONTHS_AROUND = 60;
+const MONTH_PAGES = Array.from({ length: MONTHS_AROUND * 2 + 1 }, (_, page) => page);
+// Todos los meses ocupan lo mismo: el detalle no salta al pasar de uno a otro.
+const WEEKS_SHOWN = 6;
 
 /**
  * Agenda del mes: cuántas visitas tiene cada día y, al tocar uno, a quién se
@@ -58,21 +66,29 @@ const CalendarModal: React.FC<CalendarModalProps> = ({ visible, onClose, onEditC
 
   const todayKey = toDateKey(new Date());
   const [selectedKey, setSelectedKey] = useState(todayKey);
-  const [view, setView] = useState(() => monthOf(todayKey));
+  const [firstMonth] = useState(() => monthNumberOf(todayKey) - MONTHS_AROUND);
+  const [page, setPage] = useState(MONTHS_AROUND);
+  const [pageWidth, setPageWidth] = useState(0);
+  // Cada apertura arma la lista de nuevo, ya parada en el mes de hoy.
+  const [openings, setOpenings] = useState(0);
+  const pagerRef = useRef<FlatList<number>>(null);
+  // Mes al que lleva una flecha mientras la lista se desliza sola.
+  const pagerTargetRef = useRef<number | null>(null);
   const [detailsClient, setDetailsClient] = useState<Client | null>(null);
   const [showDetails, setShowDetails] = useState(false);
 
-  const goToday = useCallback(() => {
-    const key = toDateKey(new Date());
-    setSelectedKey(key);
-    setView(monthOf(key));
-  }, []);
-
   // Each time it opens, snap back to today.
   useEffect(() => {
-    if (visible) goToday();
-    else setShowDetails(false);
-  }, [visible, goToday]);
+    if (!visible) {
+      setShowDetails(false);
+      return;
+    }
+    const key = toDateKey(new Date());
+    pagerTargetRef.current = null;
+    setSelectedKey(key);
+    setPage(monthNumberOf(key) - firstMonth);
+    setOpenings((count) => count + 1);
+  }, [visible, firstMonth]);
 
   const clients = useValueWhileVisible(useClientsStore((state) => state.clients), visible);
   const getDayClients = useValueWhileVisible(useClientsStore((state) => state.getVisibleClients), visible);
@@ -86,10 +102,21 @@ const CalendarModal: React.FC<CalendarModalProps> = ({ visible, onClose, onEditC
   // Nothing to compute until the first opening: this modal is always mounted.
   const [opened, setOpened] = useState(visible);
   useEffect(() => { if (visible) setOpened(true); }, [visible]);
-  const days = useMemo(
-    () => (opened ? buildCalendarMonth(view.year, view.month, todayKey, getDayClients, payments) : []),
-    [opened, view, todayKey, getDayClients, payments],
-  );
+  // Un mes ya calculado se guarda hasta que cambian los datos.
+  const daysOfPage = useMemo(() => {
+    const cache = new Map<number, CalendarDay[]>();
+    return (index: number): CalendarDay[] => {
+      const saved = cache.get(index);
+      if (saved) return saved;
+      const number = firstMonth + index;
+      const built = buildCalendarMonth(Math.floor(number / 12), number % 12, todayKey, getDayClients, payments);
+      cache.set(index, built);
+      return built;
+    };
+  }, [firstMonth, todayKey, getDayClients, payments]);
+  const days = opened ? daysOfPage(page) : [];
+  const viewYear = Math.floor((firstMonth + page) / 12);
+  const viewMonth = (firstMonth + page) % 12;
   const selected = days.find((day) => day.dateKey === selectedKey) || EMPTY_DAY;
   const selectedWeekday = weekdayOfDateKey(selectedKey);
   const load = useProductLoad(selected.visits, selectedWeekday);
@@ -107,19 +134,44 @@ const CalendarModal: React.FC<CalendarModalProps> = ({ visible, onClose, onEditC
   };
 
   // Month grid (Monday-first), padded with nulls to full weeks.
-  const weeks = useMemo(() => {
-    const offset = (new Date(view.year, view.month, 1).getDay() + 6) % 7;
-    const cells: (CalendarDay | null)[] = [...Array(offset).fill(null), ...days];
-    while (cells.length % 7 !== 0) cells.push(null);
-    return Array.from({ length: cells.length / 7 }, (_, week) => cells.slice(week * 7, week * 7 + 7));
-  }, [view, days]);
+  const weeksOfPage = (index: number): (CalendarDay | null)[][] => {
+    const monthDays = daysOfPage(index);
+    const first = parseDateKey(monthDays[0].dateKey) as Date;
+    const cells: (CalendarDay | null)[] = [...Array((first.getDay() + 6) % 7).fill(null), ...monthDays];
+    while (cells.length < WEEKS_SHOWN * 7) cells.push(null);
+    return Array.from({ length: WEEKS_SHOWN }, (_, week) => cells.slice(week * 7, week * 7 + 7));
+  };
 
-  const moveMonth = (delta: number) => {
-    const first = new Date(view.year, view.month + delta, 1);
-    const next = { year: first.getFullYear(), month: first.getMonth() };
-    const today = monthOf(todayKey);
-    setView(next);
-    setSelectedKey(next.year === today.year && next.month === today.month ? todayKey : toDateKey(first));
+  /** Pasa a ese mes: elige hoy si es el actual, o su primer día. */
+  const showPage = (index: number) => {
+    if (index === page) return;
+    const number = firstMonth + index;
+    setPage(index);
+    setSelectedKey(number === monthNumberOf(todayKey)
+      ? todayKey
+      : toDateKey(new Date(Math.floor(number / 12), number % 12, 1)));
+  };
+  const slideTo = (index: number) => {
+    if (index < 0 || index >= MONTH_PAGES.length || index === page) return;
+    pagerTargetRef.current = index;
+    showPage(index);
+    pagerRef.current?.scrollToIndex({ index, animated: Math.abs(index - page) === 1 });
+  };
+  const goToday = () => {
+    slideTo(monthNumberOf(todayKey) - firstMonth);
+    setSelectedKey(todayKey);
+  };
+  // La lista quedó quieta: si la movió el dedo, el mes a la vista es el nuevo.
+  const onPagerSettled = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    if (!pageWidth) return;
+    const position = event.nativeEvent.contentOffset.x / pageWidth;
+    const index = Math.round(position);
+    if (Math.abs(position - index) > 0.02) return;
+    if (pagerTargetRef.current !== null) {
+      if (pagerTargetRef.current === index) pagerTargetRef.current = null;
+      return;
+    }
+    showPage(Math.min(Math.max(index, 0), MONTH_PAGES.length - 1));
   };
 
   const openDetails = (client: Client) => {
@@ -216,6 +268,19 @@ const CalendarModal: React.FC<CalendarModalProps> = ({ visible, onClose, onEditC
     );
   };
 
+  const renderMonth = ({ item: index }: { item: number }) => (
+    <View
+      style={{ width: pageWidth }}
+      // Los meses vecinos están fuera de la vista: el lector de pantalla no los lee.
+      accessibilityElementsHidden={index !== page}
+      importantForAccessibility={index === page ? 'auto' : 'no-hide-descendants'}
+    >
+      {weeksOfPage(index).map((week, i) => (
+        <View key={i} style={styles.week}>{week.map(renderDay)}</View>
+      ))}
+    </View>
+  );
+
   const legend = [
     { key: 'visits', show: days.some((d) => d.dateKey >= todayKey && d.visits.length), mark: <Text style={styles.count}>12</Text>, label: t('calendar.legendVisits') },
     { key: 'pending', show: days.some((d) => d.dateKey < todayKey && d.visits.length), mark: <Text style={[styles.count, styles.countPending]}>1</Text>, label: t('calendar.legendPending') },
@@ -232,9 +297,32 @@ const CalendarModal: React.FC<CalendarModalProps> = ({ visible, onClose, onEditC
           </Text>
         ))}
       </View>
-      {weeks.map((week, i) => (
-        <View key={`${view.year}-${view.month}-${i}`} style={styles.week}>{week.map(renderDay)}</View>
-      ))}
+      <View
+        style={styles.pager}
+        onLayout={(event) => setPageWidth(Math.floor(event.nativeEvent.layout.width))}
+      >
+        {opened && pageWidth > 0 && (
+          <FlatList
+            key={`${openings}-${pageWidth}`}
+            ref={pagerRef}
+            style={{ width: pageWidth }}
+            horizontal
+            pagingEnabled
+            showsHorizontalScrollIndicator={false}
+            data={MONTH_PAGES}
+            keyExtractor={String}
+            renderItem={renderMonth}
+            getItemLayout={(_data, index) => ({ length: pageWidth, offset: pageWidth * index, index })}
+            initialScrollIndex={page}
+            initialNumToRender={1}
+            maxToRenderPerBatch={2}
+            windowSize={3}
+            onScrollBeginDrag={() => { pagerTargetRef.current = null; }}
+            onScrollEndDrag={onPagerSettled}
+            onMomentumScrollEnd={onPagerSettled}
+          />
+        )}
+      </View>
       {legend.length > 0 && (
         <View style={styles.legend}>
           {legend.map((item) => (
@@ -359,7 +447,7 @@ const CalendarModal: React.FC<CalendarModalProps> = ({ visible, onClose, onEditC
           />
           <View style={styles.monthRow}>
             <TouchableOpacity
-              onPress={() => moveMonth(-1)}
+              onPress={() => slideTo(page - 1)}
               style={styles.navButton}
               accessibilityRole="button"
               accessibilityLabel={t('calendar.previousMonth')}
@@ -367,10 +455,10 @@ const CalendarModal: React.FC<CalendarModalProps> = ({ visible, onClose, onEditC
               <Ionicons name="chevron-back" size={s(22)} color={colors.textSecondary} />
             </TouchableOpacity>
             <Text style={styles.monthTitle} accessibilityLiveRegion="polite">
-              {monthNames[view.month]} {view.year}
+              {monthNames[viewMonth]} {viewYear}
             </Text>
             <TouchableOpacity
-              onPress={() => moveMonth(1)}
+              onPress={() => slideTo(page + 1)}
               style={styles.navButton}
               accessibilityRole="button"
               accessibilityLabel={t('calendar.nextMonth')}
@@ -454,6 +542,7 @@ const getStyles = (colors: ThemeColors, scale: number) => {
     bodyContent: { paddingHorizontal: s(12), paddingBottom: s(20) },
     weekRow: { flexDirection: 'row', marginBottom: s(4) },
     weekday: { flex: 1, textAlign: 'center', fontSize: s(13), fontWeight: '600', color: colors.textMuted },
+    pager: { minHeight: s(52) * WEEKS_SHOWN },
     week: { flexDirection: 'row' },
     cell: { flex: 1, minWidth: 0, minHeight: s(52), alignItems: 'center', paddingTop: s(2) },
     dayCircle: {

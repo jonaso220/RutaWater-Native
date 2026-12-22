@@ -9,6 +9,7 @@ import { normalizePhone } from '../utils/helpers';
 import { formatMoney, formatShortDate } from '../utils/format';
 import { useTheme } from '../theme/ThemeContext';
 import { ThemeColors } from '../theme/colors';
+import { shareStyles } from '../utils/sharedStyles';
 import PromptModal from './PromptModal';
 import ModalOverlay from './ModalOverlay';
 import ClientDetailsModal from './ClientDetailsModal';
@@ -138,7 +139,7 @@ const ClientCard: React.FC<ClientCardProps> = ({
   const contentRail = useContentRail();
   const { open: openNoteLink, copy: copyNoteLink } = useNoteLinkActions();
   const s = (v: number) => Math.round(v * fontScale);
-  const styles = useMemo(() => getStyles(colors, fontScale), [colors, fontScale]);
+  const styles = getSharedStyles(colors, fontScale);
   const [showPositionPrompt, setShowPositionPrompt] = useState(false);
   // Mounted on first use (then kept for its close animation) so hundreds of
   // cards don't each carry a hidden native modal.
@@ -1500,5 +1501,7 @@ const getStyles = (colors: ThemeColors, scale: number = 1) => {
     },
   });
 };
+
+const getSharedStyles = shareStyles(getStyles);
 
 export default React.memo(ClientCard);

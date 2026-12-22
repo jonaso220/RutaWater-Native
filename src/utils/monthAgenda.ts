@@ -6,7 +6,7 @@ import {
   buildClientIdentityIndex, getRelatedRecordStableClientId,
   resolveClientForRelatedRecord, resolveClientForStableId,
 } from './clientIdentity';
-import { isScheduledOn } from './dayAgenda';
+import { scheduledOn } from './dayAgenda';
 import { parseDate } from './helpers';
 import {
   comparePaymentStates, getPaymentScheduleState, isValidPaymentSchedule, PaymentScheduleState, toDateKey,
@@ -73,11 +73,13 @@ export const buildCalendarDay = (
   getDayClients: (day: string) => Client[],
   payments: PaymentDue[],
 ): CalendarDay => {
+  const isOn = scheduledOn(dateKey, todayKey);
+  const isOnToday = scheduledOn(todayKey, todayKey);
   const scheduled = getDayClients(weekdayOfDateKey(dateKey)).filter((client) => (
-    isScheduledOn(client, dateKey)
+    isOn(client)
     // Solo un pedido de una vez vencido pasa a «Hoy»: con frecuencia, la visita
     // de hoy es otra, y la que faltó sigue faltando.
-    && (dateKey >= todayKey || client.freq !== 'once' || !isScheduledOn(client, todayKey))
+    && (dateKey >= todayKey || client.freq !== 'once' || !isOnToday(client))
   ));
   return {
     dateKey,

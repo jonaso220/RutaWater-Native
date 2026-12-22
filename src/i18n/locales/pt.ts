@@ -610,6 +610,8 @@ export default {
   },
   calendar: {
     title: 'Calendário',
+    // Muestra de la leyenda: el número que lleva cada día.
+    legendNumber: 'N.º',
     legendVisits: 'Visitas',
     legendPending: 'Sem entregar',
     legendPayment: 'Cobrança',

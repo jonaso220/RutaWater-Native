@@ -7,6 +7,7 @@ import { getDayLabel } from '../constants/products';
 import { getLastActivityDate, getDaysSince } from '../utils/recency';
 import { useTheme } from '../theme/ThemeContext';
 import { ThemeColors } from '../theme/colors';
+import { shareStyles } from '../utils/sharedStyles';
 import { useLayout } from '../hooks/useLayout';
 import { useTranslation } from 'react-i18next';
 import { WIDE_CONTENT_MAX_WIDTH } from '../constants/layout';
@@ -219,23 +220,6 @@ const DirectoryClientCard = ({
   );
 };
 
-// Every card in the directory list uses the same styles. Building one
-// StyleSheet per card instance cost a full style object per row on mount.
-const sharedStylesCache = new WeakMap<ThemeColors, Map<number, ReturnType<typeof getStyles>>>();
-const getSharedStyles = (colors: ThemeColors, scale: number) => {
-  let byScale = sharedStylesCache.get(colors);
-  if (!byScale) {
-    byScale = new Map();
-    sharedStylesCache.set(colors, byScale);
-  }
-  let styles = byScale.get(scale);
-  if (!styles) {
-    styles = getStyles(colors, scale);
-    byScale.set(scale, styles);
-  }
-  return styles;
-};
-
 const getStyles = (colors: ThemeColors, scale: number = 1) => {
   const s = (v: number) => Math.round(v * scale);
   return StyleSheet.create({
@@ -356,5 +340,7 @@ const getStyles = (colors: ThemeColors, scale: number = 1) => {
   },
 });
 };
+
+const getSharedStyles = shareStyles(getStyles);
 
 export default React.memo(DirectoryClientCard);

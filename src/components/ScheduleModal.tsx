@@ -68,7 +68,10 @@ const ScheduleModal: React.FC<ScheduleModalProps> = ({
   const { fontScale } = useLayout();
   const isTablet = windowWidth >= 600;
   const modalWidth = getModalWidth(windowWidth);
-  const styles = getStyles(colors, isTablet, modalWidth, fontScale);
+  const styles = React.useMemo(
+    () => getStyles(colors, isTablet, modalWidth, fontScale),
+    [colors, isTablet, modalWidth, fontScale],
+  );
 
   const [localDays, setLocalDays] = useState<string[]>(['Lunes']);
   const [localFreq, setLocalFreq] = useState<Frequency>('once');

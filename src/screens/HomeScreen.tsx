@@ -81,13 +81,10 @@ interface SectionHeaderProps {
   title: string;
   count: number;
   isToday: boolean;
-  colors: ThemeColors;
-  fontScale: number;
-  isWide?: boolean;
+  styles: ReturnType<typeof getStyles>;
 }
 
-const SectionHeader = React.memo<SectionHeaderProps>(({ title, count, isToday, colors, fontScale, isWide = false }) => {
-  const styles = useMemo(() => getStyles(colors, fontScale, isWide), [colors, fontScale, isWide]);
+const SectionHeader = React.memo<SectionHeaderProps>(({ title, count, isToday, styles }) => {
   return (
     <View style={[styles.sectionHeader, isToday && styles.sectionHeaderToday]}>
       <Text style={[styles.sectionHeaderText, isToday && styles.sectionHeaderTextToday]}>
@@ -1248,9 +1245,7 @@ const HomeScreen = () => {
             title={item.title}
             count={item.count}
             isToday={item.isToday}
-            colors={colors}
-            fontScale={fontScale}
-            isWide={isWide}
+            styles={styles}
           />
         );
       }
@@ -1292,9 +1287,8 @@ const HomeScreen = () => {
     },
     [
       stableHandlers,
-      colors,
+      styles,
       fontScale,
-      isWide,
       wideCard,
       isAdmin,
       deferredDay,
@@ -1355,9 +1349,7 @@ const HomeScreen = () => {
               title={item.title}
               count={item.count}
               isToday={item.isToday}
-              colors={colors}
-              fontScale={fontScale}
-              isWide={isWide}
+              styles={styles}
             />
           </View>
         );
@@ -1403,9 +1395,6 @@ const HomeScreen = () => {
       );
     },
     [
-      colors,
-      fontScale,
-      isWide,
       gridFontScale,
       isAdmin,
       deferredDay,

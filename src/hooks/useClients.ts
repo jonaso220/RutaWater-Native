@@ -235,11 +235,23 @@ export const useClients = ({ userId, groupId, scopeReadVersion = 0 }: UseClients
   }, [clients]);
 
   // Get directory (all clients, searchable with fuzzy match)
+  // El orden alfabético se calcula una vez por cambio de datos (y recién cuando
+  // el Directorio lo pide), no en cada filtro ni en cada letra del buscador.
+  const getDirectoryByName = useMemo(() => {
+    let sorted: Client[] | null = null;
+    return (): Client[] => {
+      if (!sorted) {
+        sorted = clients
+          .filter((c) => !c.isNote)
+          .sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+      }
+      return sorted;
+    };
+  }, [clients]);
+
   const getFilteredDirectory = useCallback((searchTerm: string, filter: string = 'all'): Client[] => {
-    const matcher = fuzzyMatch(searchTerm);
     const hasSearch = !!searchTerm.trim();
-    const matched = clients
-      .filter((c) => !c.isNote)
+    const inFilter = getDirectoryByName()
       .filter((c) => {
         if (filter === 'all') return true;
         if (filter === 'inactive') return !!c.isInactive;
@@ -253,16 +265,17 @@ export const useClients = ({ userId, groupId, scopeReadVersion = 0 }: UseClients
         }
         if (filter === 'sin_frecuencia') return c.freq === 'once' || c.freq === 'on_demand';
         return c.freq === filter;
-      })
-      .filter((c) => matcher(c.name || '', getClientAddressSearchText(c), getClientPhoneSearchText(c)));
-    if (!hasSearch) {
-      return matched.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
-    }
-    return matched
-      .map((c) => ({ c, score: matchScore(searchTerm, c.name || '', getClientAddressSearchText(c), getClientPhoneSearchText(c)) }))
-      .sort((a, b) => b.score - a.score || (a.c.name || '').localeCompare(b.c.name || ''))
+      });
+    if (!hasSearch) return inFilter;
+    const matcher = fuzzyMatch(searchTerm);
+    // A igual puntaje queda el orden alfabético: el orden de una lista es estable.
+    return inFilter
+      .map((c) => ({ c, fields: [c.name || '', getClientAddressSearchText(c), getClientPhoneSearchText(c)] as const }))
+      .filter(({ fields }) => matcher(...fields))
+      .map(({ c, fields }) => ({ c, score: matchScore(searchTerm, ...fields) }))
+      .sort((a, b) => b.score - a.score)
       .map((entry) => entry.c);
-  }, [clients]);
+  }, [getDirectoryByName]);
 
   // Directory category counts (excluding notes)
   const directoryCounts = useMemo(() => {

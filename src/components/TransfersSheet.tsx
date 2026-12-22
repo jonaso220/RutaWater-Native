@@ -28,6 +28,7 @@ import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityI
 import { useTheme } from '../theme/ThemeContext';
 import { ThemeColors } from '../theme/colors';
 import { useLayout } from '../hooks/useLayout';
+import { useValueWhileVisible } from '../hooks/useValueWhileVisible';
 
 interface TransfersSheetProps {
   visible: boolean;
@@ -53,7 +54,7 @@ const daysSince = (value: unknown): number | null => {
 const TransfersSheet: React.FC<TransfersSheetProps> = ({
   visible,
   transfers,
-  clients,
+  clients: liveClients,
   getDebtTotal,
   onOpenClient,
   onReview,
@@ -124,6 +125,8 @@ const TransfersSheet: React.FC<TransfersSheetProps> = ({
     onClose();
   };
 
+  // Cerrada no rehace el índice con cada cambio de clientes.
+  const clients = useValueWhileVisible(liveClients, visible);
   const identityIndex = useMemo(() => buildClientIdentityIndex(clients), [clients]);
   const clientFor = (transfer: Transfer): Client | null => (
     resolveClientForStableId(getRelatedRecordStableClientId(transfer, identityIndex), identityIndex)

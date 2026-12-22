@@ -52,6 +52,78 @@ const MONTH_PAGES = Array.from({ length: MONTHS_AROUND * 2 + 1 }, (_, page) => p
 // Todos los meses ocupan lo mismo: el detalle no salta al pasar de uno a otro.
 const WEEKS_SHOWN = 6;
 
+interface MonthPageProps {
+  days: CalendarDay[];
+  width: number;
+  isCurrent: boolean;
+  selectedKey: string;
+  todayKey: string;
+  styles: ReturnType<typeof getStyles>;
+  dayLabel: (day: CalendarDay) => string;
+  onSelect: (dateKey: string) => void;
+}
+
+/** Los días de un mes, de lunes a domingo, completados hasta seis semanas. */
+const MonthPage = React.memo<MonthPageProps>(({
+  days, width, isCurrent, selectedKey, todayKey, styles, dayLabel, onSelect,
+}) => {
+  const first = parseDateKey(days[0].dateKey) as Date;
+  const cells: (CalendarDay | null)[] = [...Array((first.getDay() + 6) % 7).fill(null), ...days];
+  while (cells.length < WEEKS_SHOWN * 7) cells.push(null);
+
+  const renderDay = (day: CalendarDay | null, column: number) => {
+    if (!day) return <View key={`empty-${column}`} style={styles.cell} />;
+    const isSelected = day.dateKey === selectedKey;
+    const isToday = day.dateKey === todayKey;
+    return (
+      <TouchableOpacity
+        key={day.dateKey}
+        style={styles.cell}
+        onPress={() => onSelect(day.dateKey)}
+        activeOpacity={0.6}
+        accessibilityRole="button"
+        accessibilityLabel={dayLabel(day)}
+        accessibilityState={{ selected: isSelected }}
+      >
+        <View style={[styles.dayCircle, isToday && styles.todayCircle, isSelected && styles.selectedCircle]}>
+          <Text
+            style={[
+              styles.dayText,
+              column === 6 && styles.sundayText,
+              isToday && styles.todayText,
+              isSelected && styles.selectedText,
+            ]}
+          >
+            {Number(day.dateKey.slice(8))}
+          </Text>
+        </View>
+        <View style={styles.marks}>
+          {day.visits.length > 0 && (
+            <Text style={[styles.count, day.dateKey < todayKey && styles.countPending]}>{day.visits.length}</Text>
+          )}
+          {day.payments.length > 0 && <View style={[styles.dot, styles.paymentDot]} />}
+          {day.notes.length > 0 && <View style={[styles.dot, styles.noteDot]} />}
+        </View>
+      </TouchableOpacity>
+    );
+  };
+
+  return (
+    <View
+      style={{ width }}
+      // Los meses vecinos están fuera de la vista: el lector de pantalla no los lee.
+      accessibilityElementsHidden={!isCurrent}
+      importantForAccessibility={isCurrent ? 'auto' : 'no-hide-descendants'}
+    >
+      {Array.from({ length: WEEKS_SHOWN }, (_, week) => (
+        <View key={week} style={styles.week}>
+          {cells.slice(week * 7, week * 7 + 7).map(renderDay)}
+        </View>
+      ))}
+    </View>
+  );
+});
+
 /**
  * Agenda del mes: cuántas visitas tiene cada día y, al tocar uno, a quién se
  * visita, qué hay que cargar, las notas y los cobros. La semana empieza en
@@ -122,25 +194,16 @@ const CalendarModal: React.FC<CalendarModalProps> = ({ visible, onClose, onEditC
   const load = useProductLoad(selected.visits, selectedWeekday);
   const isPast = selectedKey < todayKey;
 
-  const monthNames = t('monthNames', { returnObjects: true }) as string[];
-  const dayNames = t('dayNames', { returnObjects: true }) as string[]; // Sunday-first
-  const dateLabel = (dateKey: string): string => {
+  const monthNames = useMemo(() => t('monthNames', { returnObjects: true }) as string[], [t]);
+  const dayNames = useMemo(() => t('dayNames', { returnObjects: true }) as string[], [t]); // Sunday-first
+  const dateLabel = useCallback((dateKey: string): string => {
     const date = parseDateKey(dateKey);
     return date
       ? t('dayTools.dateFormat', {
         weekday: dayNames[date.getDay()], day: date.getDate(), month: monthNames[date.getMonth()],
       })
       : '';
-  };
-
-  // Month grid (Monday-first), padded with nulls to full weeks.
-  const weeksOfPage = (index: number): (CalendarDay | null)[][] => {
-    const monthDays = daysOfPage(index);
-    const first = parseDateKey(monthDays[0].dateKey) as Date;
-    const cells: (CalendarDay | null)[] = [...Array((first.getDay() + 6) % 7).fill(null), ...monthDays];
-    while (cells.length < WEEKS_SHOWN * 7) cells.push(null);
-    return Array.from({ length: WEEKS_SHOWN }, (_, week) => cells.slice(week * 7, week * 7 + 7));
-  };
+  }, [t, dayNames, monthNames]);
 
   /** Pasa a ese mes: elige hoy si es el actual, o su primer día. */
   const showPage = (index: number) => {
@@ -186,12 +249,20 @@ const CalendarModal: React.FC<CalendarModalProps> = ({ visible, onClose, onEditC
     else onEditClient(client, selectedWeekday);
   };
 
-  const countLabel = (day: CalendarDay): string => {
+  const countLabel = useCallback((day: CalendarDay): string => {
     const count = day.visits.length;
     if (day.dateKey < todayKey) return count ? t('calendar.pending', { count }) : t('calendar.noPending');
     if (day.dateKey === todayKey) return count ? t('calendar.toDeliver', { count }) : t('calendar.noVisitsToday');
     return count ? t('calendar.visits', { count }) : t('calendar.noVisits');
-  };
+  }, [t, todayKey]);
+  // Lo que dice el lector de pantalla en cada día de la grilla.
+  const dayLabel = useCallback((day: CalendarDay): string => [
+    day.dateKey === todayKey ? t('home.today') : '',
+    dateLabel(day.dateKey),
+    day.dateKey >= todayKey || day.visits.length ? countLabel(day) : '',
+    day.payments.length ? t('calendar.dayPayments', { count: day.payments.length }) : '',
+    day.notes.length ? t('calendar.dayNotes', { count: day.notes.length }) : '',
+  ].filter(Boolean).join(', '), [t, todayKey, dateLabel, countLabel]);
 
   const rows = useMemo<DetailRow[]>(() => {
     const list: DetailRow[] = [];
@@ -226,64 +297,23 @@ const CalendarModal: React.FC<CalendarModalProps> = ({ visible, onClose, onEditC
     }).join('  ·  ');
   };
 
-  const renderDay = (day: CalendarDay | null, column: number) => {
-    if (!day) return <View key={`empty-${column}`} style={styles.cell} />;
-    const isSelected = day.dateKey === selectedKey;
-    const isToday = day.dateKey === todayKey;
-    const marks = [
-      day.dateKey >= todayKey || day.visits.length ? countLabel(day) : '',
-      day.payments.length ? t('calendar.dayPayments', { count: day.payments.length }) : '',
-      day.notes.length ? t('calendar.dayNotes', { count: day.notes.length }) : '',
-    ].filter(Boolean);
-    return (
-      <TouchableOpacity
-        key={day.dateKey}
-        style={styles.cell}
-        onPress={() => setSelectedKey(day.dateKey)}
-        activeOpacity={0.6}
-        accessibilityRole="button"
-        accessibilityLabel={[isToday ? t('home.today') : '', dateLabel(day.dateKey), ...marks].filter(Boolean).join(', ')}
-        accessibilityState={{ selected: isSelected }}
-      >
-        <View style={[styles.dayCircle, isToday && styles.todayCircle, isSelected && styles.selectedCircle]}>
-          <Text
-            style={[
-              styles.dayText,
-              column === 6 && styles.sundayText,
-              isToday && styles.todayText,
-              isSelected && styles.selectedText,
-            ]}
-          >
-            {Number(day.dateKey.slice(8))}
-          </Text>
-        </View>
-        <View style={styles.marks}>
-          {day.visits.length > 0 && (
-            <Text style={[styles.count, day.dateKey < todayKey && styles.countPending]}>{day.visits.length}</Text>
-          )}
-          {day.payments.length > 0 && <View style={[styles.dot, styles.paymentDot]} />}
-          {day.notes.length > 0 && <View style={[styles.dot, styles.noteDot]} />}
-        </View>
-      </TouchableOpacity>
-    );
-  };
-
   const renderMonth = ({ item: index }: { item: number }) => (
-    <View
-      style={{ width: pageWidth }}
-      // Los meses vecinos están fuera de la vista: el lector de pantalla no los lee.
-      accessibilityElementsHidden={index !== page}
-      importantForAccessibility={index === page ? 'auto' : 'no-hide-descendants'}
-    >
-      {weeksOfPage(index).map((week, i) => (
-        <View key={i} style={styles.week}>{week.map(renderDay)}</View>
-      ))}
-    </View>
+    <MonthPage
+      days={daysOfPage(index)}
+      width={pageWidth}
+      isCurrent={index === page}
+      // Solo el mes del día elegido se vuelve a dibujar al tocar otro día.
+      selectedKey={index === page ? selectedKey : ''}
+      todayKey={todayKey}
+      styles={styles}
+      dayLabel={dayLabel}
+      onSelect={setSelectedKey}
+    />
   );
 
   const legend = [
-    { key: 'visits', show: days.some((d) => d.dateKey >= todayKey && d.visits.length), mark: <Text style={styles.count}>12</Text>, label: t('calendar.legendVisits') },
-    { key: 'pending', show: days.some((d) => d.dateKey < todayKey && d.visits.length), mark: <Text style={[styles.count, styles.countPending]}>1</Text>, label: t('calendar.legendPending') },
+    { key: 'visits', show: days.some((d) => d.dateKey >= todayKey && d.visits.length), mark: <Text style={styles.count}>{t('calendar.legendNumber')}</Text>, label: t('calendar.legendVisits') },
+    { key: 'pending', show: days.some((d) => d.dateKey < todayKey && d.visits.length), mark: <Text style={[styles.count, styles.countPending]}>{t('calendar.legendNumber')}</Text>, label: t('calendar.legendPending') },
     { key: 'payment', show: days.some((d) => d.payments.length), mark: <View style={[styles.dot, styles.paymentDot]} />, label: t('calendar.legendPayment') },
     { key: 'note', show: days.some((d) => d.notes.length), mark: <View style={[styles.dot, styles.noteDot]} />, label: t('calendar.legendNote') },
   ].filter((item) => item.show);

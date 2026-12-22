@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator, Alert, Image, Linking, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View,
 } from 'react-native';
@@ -15,6 +15,7 @@ import {
 import { useClientsStore } from '../stores/clientsStore';
 import { useTheme } from '../theme/ThemeContext';
 import { ThemeColors } from '../theme/colors';
+import { shareStyles } from '../utils/sharedStyles';
 import { Client } from '../types';
 import { getClientLocationForDay } from '../utils/clientAddresses';
 import { MAX_HOUSE_PHOTOS, getHousePhotos } from '../utils/housePhotos';
@@ -43,7 +44,7 @@ const HousePhotoPage: React.FC<{
 }> = ({ photoId, width, label, fontScale }) => {
   const { colors } = useTheme();
   const { t } = useTranslation();
-  const styles = useMemo(() => getStyles(colors, fontScale), [colors, fontScale]);
+  const styles = getSharedStyles(colors, fontScale);
   // undefined: cargando; null: no se pudo.
   const [uri, setUri] = useState<string | null | undefined>(undefined);
   const [attempt, setAttempt] = useState(0);
@@ -89,7 +90,7 @@ const HousePhotoModal: React.FC<Props & { visible: boolean; onClose: () => void 
   const { colors } = useTheme();
   const { t, i18n } = useTranslation();
   const s = (v: number) => Math.round(v * fontScale);
-  const styles = useMemo(() => getStyles(colors, fontScale), [colors, fontScale]);
+  const styles = getSharedStyles(colors, fontScale);
   const photos = getHousePhotos(client, visitDay);
   const address = getClientLocationForDay(client, visitDay).address;
   const [page, setPage] = useState(0);
@@ -365,7 +366,7 @@ const HousePhotoModal: React.FC<Props & { visible: boolean; onClose: () => void 
 const HousePhotoButton: React.FC<Props> = ({ client, visitDay, fontScale = 1, compact = false }) => {
   const { colors } = useTheme();
   const { t } = useTranslation();
-  const styles = useMemo(() => getStyles(colors, fontScale), [colors, fontScale]);
+  const styles = getSharedStyles(colors, fontScale);
   const [open, setOpen] = useState(false);
   // Se monta al primer uso: cientos de tarjetas no cargan cada una su modal.
   const [mounted, setMounted] = useState(false);
@@ -509,5 +510,7 @@ const getStyles = (colors: ThemeColors, scale: number) => {
     disabled: { opacity: 0.5 },
   });
 };
+
+const getSharedStyles = shareStyles(getStyles);
 
 export default HousePhotoButton;

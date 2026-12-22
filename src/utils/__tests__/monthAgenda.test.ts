@@ -66,6 +66,12 @@ describe('buildCalendarMonth', () => {
     expect(countsOf([once], 2027, 0)).toEqual({});
   });
 
+  test('pedido de una vez sin fecha: pendiente hoy si es su día, como en Inicio', () => {
+    const undated = { freq: 'once' as const, specificDate: '' };
+    expect(countsOf([makeClient(undated)], 2026, 11)).toEqual({ 22: 1 });
+    expect(countsOf([makeClient({ ...undated, visitDay: 'Jueves', visitDays: ['Jueves'] })], 2026, 11)).toEqual({});
+  });
+
   test('sin día fijo y completados no aparecen', () => {
     expect(countsOf([makeClient({ freq: 'on_demand' }), makeClient({ id: 'c2', isCompleted: true })], 2026, 11)).toEqual({});
   });

@@ -99,6 +99,7 @@ const DirectoryScreen = () => {
   const [search, setSearch] = useState('');
   const [activeFilter, setActiveFilter] = useState('all');
   const [listFocusVersion, setListFocusVersion] = useState(0);
+  const hasFocusedRef = useRef(false);
   const [scheduleClient, setScheduleClient] = useState<Client | null>(null);
   const [debtClient, setDebtClient] = useState<Client | null>(null);
   const [editClient, setEditClient] = useState<Client | null>(null);
@@ -130,7 +131,9 @@ const DirectoryScreen = () => {
       // FlashList can keep an empty render stack when this tab regains focus
       // after its data changed in the background. A clean mount makes the
       // current rows paint immediately instead of waiting for the first swipe.
-      setListFocusVersion((version) => version + 1);
+      // The first focus is the mount itself: remounting then drew it twice.
+      if (hasFocusedRef.current) setListFocusVersion((version) => version + 1);
+      hasFocusedRef.current = true;
       return () => {
         setSearchInput('');
         setSearch('');

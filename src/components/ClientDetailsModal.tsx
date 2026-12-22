@@ -24,6 +24,8 @@ interface ClientDetailsModalProps {
   onClose: () => void;
   // Abre la edición del cliente para completar RUT / razón social / email.
   onEdit?: () => void;
+  // Texto del botón de editar; sin esto invita a completar el RUT.
+  editLabel?: string;
   // Debajo del nombre, en lugar de «Datos del cliente»: frecuencia y días.
   summary?: string;
   // Accesos rápidos arriba de los datos (el Directorio los trae acá).
@@ -38,6 +40,7 @@ const ClientDetailsModal: React.FC<ClientDetailsModalProps> = ({
   client,
   onClose,
   onEdit,
+  editLabel,
   summary,
   actions,
   extra,
@@ -174,11 +177,11 @@ const ClientDetailsModal: React.FC<ClientDetailsModalProps> = ({
               style={styles.editButton}
               onPress={handleEdit}
               accessibilityRole="button"
-              accessibilityLabel={t('clientBilling.editData')}
+              accessibilityLabel={editLabel || t('clientBilling.editData')}
             >
               <Ionicons name="create-outline" size={s(18)} color={colors.primary} />
               <Text style={styles.editButtonText}>
-                {billing.rut ? t('clientBilling.editData') : t('clientBilling.addRut')}
+                {editLabel || (billing.rut ? t('clientBilling.editData') : t('clientBilling.addRut'))}
               </Text>
             </TouchableOpacity>
           )}

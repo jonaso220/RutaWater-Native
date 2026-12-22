@@ -268,7 +268,7 @@ const SettingsScreen = () => {
             </Text>
           </View>
           <View style={{ flex: 1 }}>
-            <Text style={styles.userName}>{user.displayName}</Text>
+            {!!user.displayName && <Text style={styles.userName}>{user.displayName}</Text>}
             <Text style={styles.userEmail}>{user.email}</Text>
             {groupData && (
               <Text style={styles.roleBadge}>

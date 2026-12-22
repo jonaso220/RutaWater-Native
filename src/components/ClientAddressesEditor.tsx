@@ -129,7 +129,7 @@ const ClientAddressesEditor: React.FC<Props> = ({ addresses, onChange }) => {
         <Ionicons name="add-circle-outline" size={20} color={colors.primary} />
         <Text style={styles.addButtonText}>{t('clientAddresses.add')}</Text>
       </TouchableOpacity>
-      <Text style={styles.helpText}>{t('clientAddresses.help')}</Text>
+      {addresses.length > 1 && <Text style={styles.helpText}>{t('clientAddresses.help')}</Text>}
     </View>
   );
 };
@@ -229,7 +229,7 @@ const getStyles = (colors: ThemeColors, scale: number) => {
     helpText: {
       fontSize: s(12),
       lineHeight: s(17),
-      color: colors.textHint,
+      color: colors.textMuted,
       marginTop: s(7),
     },
   });

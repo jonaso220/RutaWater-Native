@@ -607,6 +607,7 @@ const DirectoryScreen = () => {
           client={currentDetails}
           onClose={() => setShowDetails(false)}
           onEdit={canManage ? () => leaveDetails(() => setEditClient(currentDetails)) : undefined}
+          editLabel={t('editModal.editClient')}
           summary={getDetailsSummary(currentDetails)}
           actions={getDetailsActions(currentDetails)}
           extra={<HousePhotoButton key={currentDetails.id} client={currentDetails} fontScale={fontScale} />}
@@ -678,8 +679,6 @@ const getStyles = (colors: ThemeColors, scale: number = 1, isWide: boolean = fal
   filterBarContent: {
     gap: s(8),
     paddingHorizontal: s(2),
-    justifyContent: 'center',
-    flexGrow: 1,
   },
   filterChip: {
     flexDirection: 'row',

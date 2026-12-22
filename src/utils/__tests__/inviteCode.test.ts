@@ -1,6 +1,7 @@
 import es from '../../i18n/locales/es';
 import en from '../../i18n/locales/en';
 import pt from '../../i18n/locales/pt';
+import { APP_STORE_URL, PLAY_STORE_URL } from '../../constants/storeLinks';
 import { PROFILE_INVITE_CODE_PATTERN } from '../../../netlify/functions/_shared/profileInviteCode';
 import { hasImpossibleCharacter, isCompleteInviteCode, readInviteCode } from '../inviteCode';
 
@@ -14,6 +15,8 @@ describe('invite code', () => {
   it.each([['es', es], ['en', en], ['pt', pt]])('finds the code in a pasted %s invite', (_, locale) => {
     const invite = locale.routes.inviteMessage
       .replace('{{name}}', 'Zona Norte')
+      .replace('{{ios}}', APP_STORE_URL)
+      .replace('{{android}}', PLAY_STORE_URL)
       .replace('{{code}}', 'KLM789');
     expect(readInviteCode(invite)).toBe('KLM789');
   });

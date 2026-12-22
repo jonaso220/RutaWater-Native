@@ -7,6 +7,7 @@ import { ThemeColors } from '../theme/colors';
 import { useLayout } from '../hooks/useLayout';
 import { reportError } from '../lib/crashReporting';
 import { copyText } from '../utils/clipboard';
+import { APP_STORE_URL, PLAY_STORE_URL } from '../constants/storeLinks';
 
 export interface RoutePerson {
   id: string;
@@ -54,7 +55,12 @@ const InvitePanel: React.FC<Props> = ({ routeName, code, people, onRemove, disab
 
   const handleShare = () => {
     if (!code) return;
-    const message = t('routes.inviteMessage', { name: routeName, code });
+    const message = t('routes.inviteMessage', {
+      name: routeName,
+      code,
+      ios: APP_STORE_URL,
+      android: PLAY_STORE_URL,
+    });
     Share.share({ message }).catch((error) => reportError(error, 'Share route invite'));
   };
 

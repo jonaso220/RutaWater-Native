@@ -563,7 +563,7 @@ export default {
     peopleTitle_one: '{{count}} person',
     peopleTitle_other: '{{count}} people',
     peopleEmpty: 'When someone uses the code, they will show up here.',
-    inviteMessage: 'Join me on the “{{name}}” route in RutaWater.\n\n1. Install RutaWater from the App Store or Google Play and sign in with your account.\n\n2. On Home, tap the route name at the top and choose “Join a route”.\n\n3. Type this code:\n\n{{code}}\n\nYou need Premium to join.',
+    inviteMessage: 'Join me on the “{{name}}” route in RutaWater.\n\n1. Install the app and sign in with your account.\niPhone: {{ios}}\nAndroid: {{android}}\n\n2. On Home, tap the route name at the top and choose “Join a route”.\n\n3. Type this code:\n\n{{code}}\n\nYou need Premium to join.',
     joinIntro: 'Type the code you were given. You will work with the same clients as that person.',
     joinPlaceholder: 'ABC234',
     joinHint: 'It has 6 letters and numbers.',

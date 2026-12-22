@@ -563,7 +563,7 @@ export default {
     peopleTitle_one: '{{count}} pessoa',
     peopleTitle_other: '{{count}} pessoas',
     peopleEmpty: 'Quando alguém usar o código, vai aparecer aqui.',
-    inviteMessage: 'Convido você para trabalhar comigo na rota “{{name}}” do RutaWater.\n\n1. Instale o RutaWater pela App Store ou Google Play e entre com a sua conta.\n\n2. Em Início, toque no nome da rota, no topo, e escolha “Entrar em uma rota”.\n\n3. Digite este código:\n\n{{code}}\n\nPara entrar você precisa do Premium.',
+    inviteMessage: 'Convido você para trabalhar comigo na rota “{{name}}” do RutaWater.\n\n1. Instale o app e entre com a sua conta.\niPhone: {{ios}}\nAndroid: {{android}}\n\n2. Em Início, toque no nome da rota, no topo, e escolha “Entrar em uma rota”.\n\n3. Digite este código:\n\n{{code}}\n\nPara entrar você precisa do Premium.',
     joinIntro: 'Digite o código que passaram para você. Vocês vão trabalhar com os mesmos clientes.',
     joinPlaceholder: 'ABC234',
     joinHint: 'São 6 letras e números.',

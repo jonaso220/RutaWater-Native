@@ -580,6 +580,10 @@ const CalendarModal: React.FC<CalendarModalProps> = ({ visible, onClose, onEditC
             renderItem={renderRow}
             ListHeaderComponent={header}
             initialNumToRender={12}
+            // Al cambiar de día se rehacen todas las filas ya dibujadas: con
+            // menos ventana son unas pocas y no las 60 de un día cargado.
+            maxToRenderPerBatch={8}
+            windowSize={5}
           />
         </View>
         {detailsClient && (

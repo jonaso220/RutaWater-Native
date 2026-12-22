@@ -25,7 +25,6 @@ export const useGroupManagement = (
   setLoading: (loading: boolean) => void,
 ) => {
   const { t } = useTranslation();
-  const [joinCode, setJoinCode] = useState('');
   const [members, setMembers] = useState<any[]>([]);
 
   useEffect(() => {
@@ -79,45 +78,6 @@ export const useGroupManagement = (
       }
       reportError(e, 'Error creating group');
       Alert.alert(t('error'), t('settings.createGroupError'));
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleJoinGroup = async () => {
-    if (!joinCode.trim()) return;
-    setLoading(true);
-    try {
-      const currentUser = auth().currentUser;
-      if (!currentUser) throw new Error('AUTH_REQUIRED');
-      const token = await currentUser.getIdToken();
-      const response = await fetch(API_ENDPOINTS.joinGroup, {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${token}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ code: joinCode }),
-      });
-      const payload = await response.json().catch(() => ({})) as { status?: string };
-      if (payload.status === 'not_found') {
-        Alert.alert(t('error'), t('settings.joinError'));
-        return;
-      }
-      if (payload.status === 'has_personal_data') {
-        Alert.alert(t('error'), t('settings.joinHasPersonalData'));
-        return;
-      }
-      if (!response.ok || (payload.status !== 'ok' && payload.status !== 'already')) {
-        throw new Error('JOIN_GROUP_FAILED');
-      }
-      // useAuth observes users/{uid} and switches the scope from the canonical
-      // server write. This also covers an idempotent retry whose first response
-      // was lost after committing.
-      setJoinCode('');
-    } catch (e) {
-      reportError(e, 'Error joining group');
-      Alert.alert(t('error'), t('settings.joinGroupError'));
     } finally {
       setLoading(false);
     }
@@ -355,10 +315,7 @@ export const useGroupManagement = (
 
   return {
     members,
-    joinCode,
-    setJoinCode,
     handleCreateGroup,
-    handleJoinGroup,
     handleLeaveGroup,
     handleRemoveMember,
     handleDissolveGroup,

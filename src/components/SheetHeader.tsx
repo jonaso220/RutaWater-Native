@@ -10,6 +10,8 @@ interface Props {
   title: string;
   subtitle?: string;
   onClose: () => void;
+  /** Vuelve al paso anterior dentro de la misma ventana. */
+  onBack?: () => void;
   closeDisabled?: boolean;
   /** Acción a la izquierda del botón de cerrar. */
   action?: React.ReactNode;
@@ -18,7 +20,7 @@ interface Props {
 }
 
 /** Encabezado común de las ventanas que se abren desde Inicio. */
-const SheetHeader: React.FC<Props> = ({ title, subtitle, onClose, closeDisabled, action, children }) => {
+const SheetHeader: React.FC<Props> = ({ title, subtitle, onClose, onBack, closeDisabled, action, children }) => {
   const { colors } = useTheme();
   const { t } = useTranslation();
   const { fontScale } = useLayout();
@@ -26,6 +28,18 @@ const SheetHeader: React.FC<Props> = ({ title, subtitle, onClose, closeDisabled,
 
   return (
     <View style={styles.header}>
+      {!!onBack && (
+        <TouchableOpacity
+          onPress={onBack}
+          style={styles.closeButton}
+          disabled={closeDisabled}
+          hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
+          accessibilityRole="button"
+          accessibilityLabel={t('back')}
+        >
+          <Ionicons name="chevron-back" size={Math.round(20 * fontScale)} color={colors.textMuted} />
+        </TouchableOpacity>
+      )}
       <View style={styles.copy}>
         <Text style={styles.title} numberOfLines={1} accessibilityRole="header">{title}</Text>
         {!!subtitle && <Text style={styles.subtitle} numberOfLines={1}>{subtitle}</Text>}

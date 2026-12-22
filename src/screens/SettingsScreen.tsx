@@ -25,7 +25,6 @@ import { useLayout } from '../hooks/useLayout';
 import { FREE_CLIENT_LIMIT } from '../constants/subscription';
 import { WIDE_CONTENT_MAX_WIDTH } from '../constants/layout';
 import { useSubscriptionStore } from '../stores/subscriptionStore';
-import { useGroupManagement } from '../hooks/useGroupManagement';
 import { useDataExport } from '../hooks/useDataExport';
 import { useDataRestore } from '../hooks/useDataRestore';
 import ProductCatalogModal from '../components/ProductCatalogModal';
@@ -77,7 +76,7 @@ const SettingsScreen = () => {
   const [productsModalVisible, setProductsModalVisible] = useState(false);
   const [profilesModalVisible, setProfilesModalVisible] = useState(false);
   const [whatsappModalVisible, setWhatsappModalVisible] = useState(false);
-  const [groupModalVisible, setGroupModalVisible] = useState(false);
+  const [profilesStartOnPrimary, setProfilesStartOnPrimary] = useState(false);
   const [moveDayModalVisible, setMoveDayModalVisible] = useState(false);
   const [broadcastModalVisible, setBroadcastModalVisible] = useState(false);
   const activeProfile = useProfileStore((s) => s.activeProfile);
@@ -93,21 +92,12 @@ const SettingsScreen = () => {
   const userEmail = firebaseUser?.email || '';
   const userDisplayName = firebaseUser?.displayName || '';
 
-  const {
-    members,
-    joinCode,
-    setJoinCode,
-    handleCreateGroup,
-    handleJoinGroup,
-    handleLeaveGroup,
-    handleRemoveMember,
-    handleDissolveGroup,
-  } = useGroupManagement(
-    { uid, email: userEmail, displayName: userDisplayName },
-    groupData,
-    setGroupData,
-    setLoading,
-  );
+  const primaryName = useProfileStore((s) => s.profiles.find((p) => p.isPrimary)?.name)
+    || t('settings.defaultPrimaryProfile');
+  const openProfiles = (startOnPrimary: boolean) => {
+    setProfilesStartOnPrimary(startOnPrimary);
+    setProfilesModalVisible(true);
+  };
 
   const activeProfileName = activeProfile?.name || t('settings.defaultPrimaryProfile');
   const { handleExportCSV, handleExportJSON } = useDataExport({
@@ -391,7 +381,7 @@ const SettingsScreen = () => {
             title={t('settings.profilesTitle')}
             subtitle={t('settings.profilesSubtitle')}
             value={activeProfile?.name}
-            onPress={() => setProfilesModalVisible(true)}
+            onPress={() => openProfiles(false)}
             first
           />
           <SettingsRow
@@ -402,9 +392,9 @@ const SettingsScreen = () => {
           />
           <SettingsRow
             icon="people-outline"
-            title={t('settings.familyGroup')}
-            subtitle={t('settings.familyGroupSubtitle')}
-            onPress={() => setGroupModalVisible(true)}
+            title={t('routes.sharePrimary', { name: primaryName })}
+            subtitle={t('routes.sharePrimarySubtitle')}
+            onPress={() => openProfiles(true)}
           />
         </View>
       </View>
@@ -537,146 +527,6 @@ const SettingsScreen = () => {
 
       <View style={{ height: 60 }} />
     </ScrollView>
-      {/* Family group — modal (same content/logic as before, moved into a modal) */}
-      <ModalOverlay visible={groupModalVisible} onClose={() => setGroupModalVisible(false)} animationType="slide">
-        <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-          style={styles.groupModalOverlay}
-        >
-          <View style={styles.groupModalCard}>
-            <View style={styles.groupModalHeader}>
-              <Text style={styles.groupModalTitle}>{t('settings.familyGroup')}</Text>
-              <TouchableOpacity onPress={() => setGroupModalVisible(false)} style={styles.groupModalClose}>
-                <Text style={styles.groupModalCloseText}>✕</Text>
-              </TouchableOpacity>
-            </View>
-            <ScrollView style={styles.groupModalBody} keyboardShouldPersistTaps="handled">
-              {groupData ? (
-                <View>
-                  {/* Group code */}
-                  <View style={styles.codeCard}>
-                    <Text style={styles.codeLabel}>{t('settings.groupCode')}</Text>
-                    <Text style={styles.codeValue}>{groupData.code}</Text>
-                    <Text style={styles.codeHint}>
-                      {t('settings.shareCodeHint')}
-                    </Text>
-                  </View>
-
-                  {/* Members */}
-                  <Text style={styles.subsectionTitle}>
-                    {t('settings.members')} ({members.length})
-                  </Text>
-                  {members.map((member) => (
-                    <View key={member.id} style={styles.memberRow}>
-                      <View style={{ flex: 1 }}>
-                        <Text style={styles.memberName}>
-                          {member.displayName || member.email}
-                        </Text>
-                        <Text style={styles.memberRole}>
-                          {member.role === 'admin' ? t('settings.admin') : t('settings.member')}
-                        </Text>
-                      </View>
-                      {isAdmin && member.id !== user.uid && (
-                        <TouchableOpacity
-                          onPress={() =>
-                            handleRemoveMember(
-                              member.id,
-                              member.displayName || member.email,
-                            )
-                          }
-                          style={styles.removeBtn}
-                        >
-                          <Text style={styles.removeBtnText}>{t('settings.removeMember')}</Text>
-                        </TouchableOpacity>
-                      )}
-                    </View>
-                  ))}
-
-                  {/* Group actions */}
-                  <View style={styles.groupActions}>
-                    {!isAdmin && (
-                      <TouchableOpacity
-                        onPress={handleLeaveGroup}
-                        style={styles.dangerBtn}
-                      >
-                        <Text style={styles.dangerBtnText}>{t('settings.leaveGroup')}</Text>
-                      </TouchableOpacity>
-                    )}
-                    {isAdmin && (
-                      <TouchableOpacity
-                        onPress={handleDissolveGroup}
-                        style={styles.dangerBtn}
-                      >
-                        <Text style={styles.dangerBtnText}>{t('settings.dissolveGroup')}</Text>
-                      </TouchableOpacity>
-                    )}
-                  </View>
-                </View>
-              ) : isPremium ? (
-                <View>
-                  <Text style={styles.noGroupText}>
-                    {t('settings.noGroupText')}
-                  </Text>
-
-                  <TouchableOpacity
-                    onPress={handleCreateGroup}
-                    style={styles.primaryBtn}
-                    disabled={loading}
-                  >
-                    {loading ? (
-                      <ActivityIndicator color="#FFFFFF" size="small" />
-                    ) : (
-                      <Text style={styles.primaryBtnText}>{t('settings.createGroup')}</Text>
-                    )}
-                  </TouchableOpacity>
-
-                  <View style={styles.divider}>
-                    <View style={styles.dividerLine} />
-                    <Text style={styles.dividerText}>{t('settings.or')}</Text>
-                    <View style={styles.dividerLine} />
-                  </View>
-
-                  <View style={styles.joinRow}>
-                    <TextInput
-                      style={styles.joinInput}
-                      value={joinCode}
-                      onChangeText={setJoinCode}
-                      placeholder={t('settings.joinPlaceholder')}
-                      placeholderTextColor={colors.textHint}
-                      autoCapitalize="characters"
-                      maxLength={6}
-                    />
-                    <TouchableOpacity
-                      onPress={handleJoinGroup}
-                      style={[styles.joinBtn, !joinCode && styles.joinBtnDisabled]}
-                      disabled={!joinCode || loading}
-                    >
-                      <Text style={styles.joinBtnText}>{t('settings.joinGroup')}</Text>
-                    </TouchableOpacity>
-                  </View>
-                </View>
-              ) : (
-                <View>
-                  <View style={styles.lockedCard}>
-                    <Ionicons name="lock-closed" size={24} color={colors.textHint} />
-                    <Text style={styles.lockedText}>
-                      {t('settings.groupsPremiumMsg')}
-                    </Text>
-                    <TouchableOpacity
-                      onPress={() => { setGroupModalVisible(false); navigation.navigate('Paywall'); }}
-                      style={styles.upgradeBtn}
-                    >
-                      <Ionicons name="diamond" size={16} color="#FFFFFF" />
-                      <Text style={styles.upgradeBtnText}>{t('settings.getPremium')}</Text>
-                    </TouchableOpacity>
-                  </View>
-                </View>
-              )}
-            </ScrollView>
-          </View>
-        </KeyboardAvoidingView>
-      </ModalOverlay>
-
     <ProductCatalogModal
       visible={productsModalVisible}
       onClose={() => setProductsModalVisible(false)}
@@ -684,6 +534,7 @@ const SettingsScreen = () => {
     <ProfilesModal
       visible={profilesModalVisible}
       onClose={() => setProfilesModalVisible(false)}
+      startOnPrimary={profilesStartOnPrimary}
     />
     <WhatsAppTemplatesModal
       visible={whatsappModalVisible}
@@ -727,44 +578,6 @@ const getStyles = (colors: ThemeColors, scale: number = 1, isTablet: boolean = f
     flex: 1,
     backgroundColor: colors.background,
   },
-  groupModalOverlay: {
-    flex: 1,
-    backgroundColor: colors.overlay,
-    justifyContent: isTablet ? 'center' : 'flex-end',
-    alignItems: 'center',
-    paddingHorizontal: isTablet ? s(24) : s(8),
-    paddingVertical: isTablet ? s(24) : 0,
-  },
-  groupModalCard: {
-    backgroundColor: colors.card,
-    borderTopLeftRadius: s(20),
-    borderTopRightRadius: s(20),
-    borderBottomLeftRadius: isTablet ? s(20) : 0,
-    borderBottomRightRadius: isTablet ? s(20) : 0,
-    maxHeight: Platform.OS === 'android' ? '100%' : '90%',
-    maxWidth: isTablet ? undefined : 600,
-    alignSelf: 'center',
-    width: isTablet ? modalWidth : '100%',
-  },
-  groupModalHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    padding: s(16),
-    borderBottomWidth: 1,
-    borderBottomColor: colors.cardBorder,
-  },
-  groupModalTitle: { fontSize: s(20), fontWeight: '700', color: colors.textPrimary },
-  groupModalClose: {
-    width: s(32),
-    height: s(32),
-    borderRadius: s(16),
-    backgroundColor: colors.sectionBackground,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  groupModalCloseText: { fontSize: s(18), color: colors.textMuted },
-  groupModalBody: { padding: s(16) },
   contentContainer: {
     maxWidth: WIDE_CONTENT_MAX_WIDTH,
     width: '100%' as const,
@@ -789,14 +602,6 @@ const getStyles = (colors: ThemeColors, scale: number = 1, isTablet: boolean = f
     borderWidth: 1,
     borderColor: colors.cardBorder,
     overflow: 'hidden',
-  },
-  subsectionTitle: {
-    fontSize: s(15),
-    fontWeight: '700',
-    color: colors.textMuted,
-    textTransform: 'uppercase',
-    marginTop: s(16),
-    marginBottom: s(8),
   },
   userCard: {
     flexDirection: 'row',
@@ -845,110 +650,6 @@ const getStyles = (colors: ThemeColors, scale: number = 1, isTablet: boolean = f
     alignSelf: 'flex-start',
     marginTop: s(4),
     overflow: 'hidden',
-  },
-  codeCard: {
-    backgroundColor: colors.primaryLighter,
-    borderRadius: s(12),
-    padding: s(16),
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: colors.primaryLight,
-  },
-  codeLabel: {
-    fontSize: s(14),
-    color: colors.textMuted,
-    fontWeight: '600',
-  },
-  codeValue: {
-    fontSize: s(32),
-    fontWeight: '800',
-    color: colors.primary,
-    letterSpacing: 4,
-    marginVertical: s(8),
-  },
-  codeHint: {
-    fontSize: s(13),
-    color: colors.textHint,
-    textAlign: 'center',
-  },
-  memberRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colors.card,
-    borderRadius: s(10),
-    padding: s(12),
-    marginBottom: s(6),
-    borderWidth: 1,
-    borderColor: colors.sectionBackground,
-  },
-  memberName: {
-    fontSize: s(16),
-    fontWeight: '600',
-    color: colors.textPrimary,
-  },
-  memberRole: {
-    fontSize: s(13),
-    color: colors.textMuted,
-    marginTop: s(2),
-  },
-  removeBtn: {
-    backgroundColor: colors.dangerLight,
-    paddingHorizontal: s(12),
-    paddingVertical: s(6),
-    borderRadius: s(6),
-  },
-  removeBtnText: {
-    color: colors.danger,
-    fontWeight: '700',
-    fontSize: s(14),
-  },
-  groupActions: {
-    marginTop: s(16),
-  },
-  dangerBtn: {
-    backgroundColor: colors.dangerLight,
-    paddingVertical: s(12),
-    borderRadius: s(10),
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: colors.dangerBorder,
-  },
-  dangerBtnText: {
-    color: colors.danger,
-    fontWeight: '700',
-    fontSize: s(16),
-  },
-  noGroupText: {
-    fontSize: s(16),
-    color: colors.textMuted,
-    textAlign: 'center',
-    marginBottom: s(16),
-  },
-  primaryBtn: {
-    backgroundColor: colors.primary,
-    paddingVertical: s(14),
-    borderRadius: s(12),
-    alignItems: 'center',
-  },
-  primaryBtnText: {
-    color: '#FFFFFF',
-    fontSize: s(18),
-    fontWeight: '700',
-  },
-  divider: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginVertical: s(16),
-  },
-  dividerLine: {
-    flex: 1,
-    height: 1,
-    backgroundColor: colors.cardBorder,
-  },
-  dividerText: {
-    color: colors.textHint,
-    paddingHorizontal: s(12),
-    fontSize: s(15),
   },
   joinRow: {
     flexDirection: 'row',
@@ -1070,20 +771,6 @@ const getStyles = (colors: ThemeColors, scale: number = 1, isTablet: boolean = f
     color: '#FFFFFF',
     fontWeight: '700',
     fontSize: s(16),
-  },
-  lockedCard: {
-    alignItems: 'center',
-    backgroundColor: colors.card,
-    borderRadius: s(12),
-    padding: s(20),
-    borderWidth: 1,
-    borderColor: colors.cardBorder,
-    gap: s(10),
-  },
-  lockedText: {
-    fontSize: s(14),
-    color: colors.textMuted,
-    textAlign: 'center',
   },
 });
 };

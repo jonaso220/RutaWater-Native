@@ -146,6 +146,8 @@ const CalendarModal: React.FC<CalendarModalProps> = ({ visible, onClose, onEditC
   const pagerRef = useRef<FlatList<number>>(null);
   // Mes al que lleva una flecha mientras la lista se desliza sola.
   const pagerTargetRef = useRef<number | null>(null);
+  // Android: el dedo ya soltó la lista y todavía se mueve.
+  const pagerFollowsRef = useRef(false);
   const [detailsClient, setDetailsClient] = useState<Client | null>(null);
   const [showDetails, setShowDetails] = useState(false);
 
@@ -224,6 +226,9 @@ const CalendarModal: React.FC<CalendarModalProps> = ({ visible, onClose, onEditC
     slideTo(monthNumberOf(todayKey) - firstMonth);
     setSelectedKey(todayKey);
   };
+  const showDraggedPage = (position: number) => (
+    showPage(Math.min(Math.max(Math.round(position), 0), MONTH_PAGES.length - 1))
+  );
   // La lista quedó quieta: si la movió el dedo, el mes a la vista es el nuevo.
   const onPagerSettled = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
     if (!pageWidth) return;
@@ -234,7 +239,20 @@ const CalendarModal: React.FC<CalendarModalProps> = ({ visible, onClose, onEditC
       if (pagerTargetRef.current === index) pagerTargetRef.current = null;
       return;
     }
-    showPage(Math.min(Math.max(index, 0), MONTH_PAGES.length - 1));
+    showDraggedPage(position);
+  };
+  // Al soltar el dedo ya se pasa al mes que viene, sin esperar a que la lista
+  // frene: si no, una flecha tocada enseguida contaba desde el mes anterior.
+  const onPagerReleased = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const target = event.nativeEvent.targetContentOffset;
+    if (target && pageWidth) showDraggedPage(target.x / pageWidth);
+    // Android no dice dónde va a parar: el mes cambia al pasar la mitad.
+    else pagerFollowsRef.current = true;
+    onPagerSettled(event);
+  };
+  const onPagerScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    if (!pageWidth || !pagerFollowsRef.current || pagerTargetRef.current !== null) return;
+    showDraggedPage(event.nativeEvent.contentOffset.x / pageWidth);
   };
 
   const openDetails = (client: Client) => {
@@ -347,8 +365,13 @@ const CalendarModal: React.FC<CalendarModalProps> = ({ visible, onClose, onEditC
             initialNumToRender={1}
             maxToRenderPerBatch={2}
             windowSize={3}
-            onScrollBeginDrag={() => { pagerTargetRef.current = null; }}
-            onScrollEndDrag={onPagerSettled}
+            scrollEventThrottle={16}
+            onScroll={onPagerScroll}
+            onScrollBeginDrag={() => {
+              pagerTargetRef.current = null;
+              pagerFollowsRef.current = false;
+            }}
+            onScrollEndDrag={onPagerReleased}
             onMomentumScrollEnd={onPagerSettled}
           />
         )}

@@ -154,6 +154,9 @@ export default {
     quickActionsHint: 'Everything you need without taking over the Home screen',
     calendar: 'Calendar',
     transfers: 'Transfers',
+    transfersPending_one: '{{count}} pending',
+    transfersPending_other: '{{count}} pending',
+    more: 'More',
     noClientsSubtitle: 'Add one to this day or pick another day above.',
     addClientToDay: 'Add client to {{day}}',
     gettingStartedTitle: 'Start your route',
@@ -602,7 +605,8 @@ export default {
   },
   clientCard: {
     trackingLinkLine: 'Watch the truck live: {{url}}',
-    editShort: 'Edit',
+    productsShort: 'Products',
+    noteShort: 'Note',
     note: 'NOTE',
     changePosition: 'Change position',
     currentPosition: 'Current position: {{pos}}\nEnter new position:',
@@ -644,6 +648,7 @@ export default {
 
   housePhoto: {
     title: 'House photo',
+    short: 'Photo',
     add: 'Add photo',
     view: 'View house',
     empty: 'No photo yet. Take one of the front of the house so it is easy to recognize on arrival.',

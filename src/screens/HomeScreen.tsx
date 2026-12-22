@@ -121,6 +121,7 @@ const reorderLayoutAnimation = {
   update: { type: LayoutAnimation.Types.easeInEaseOut },
 };
 
+import HomeMoreSheet from '../components/HomeMoreSheet';
 import DaySelector from '../components/DaySelector';
 import { ProductLabel } from '../components/ProductIcon';
 import DebouncedSearchInput, { DebouncedSearchInputHandle } from '../components/DebouncedSearchInput';
@@ -319,6 +320,7 @@ const HomeScreen = () => {
   const [showAddClientModal, setShowAddClientModal] = useState(false);
   const [showDebtsSheet, setShowDebtsSheet] = useState(false);
   const [showCalendar, setShowCalendar] = useState(false);
+  const [showMore, setShowMore] = useState(false);
   const searchInputRef = useRef<DebouncedSearchInputHandle>(null);
   const searchIconStyle = useMemo(() => [styles.searchIcon, { fontSize: 14 }], [styles.searchIcon]);
   const [showFilters, setShowFilters] = useState(false);
@@ -938,6 +940,7 @@ const HomeScreen = () => {
   );
 
   const pendingTransferCount = transfers.length;
+  const roomyActions = isWide || isPhoneLandscape;
 
   // Cuenta sin ninguna ficha real (las notas sueltas no cuentan): se muestra
   // la guía de primeros pasos y se esconden los atajos que todavía no sirven.
@@ -1079,6 +1082,13 @@ const HomeScreen = () => {
   const closeAlarmPicker = useCallback(() => setAlarmPromptClient(null), []);
   const closeProfileSwitcher = useCallback(() => setProfileSwitcherVisible(false), [setProfileSwitcherVisible]);
   const closeCalendar = useCallback(() => setShowCalendar(false), []);
+  const closeMore = useCallback(() => setShowMore(false), []);
+  // iOS no presenta un modal mientras otro se está cerrando.
+  const leaveMore = (open: () => void) => {
+    setShowMore(false);
+    if (Platform.OS === 'ios') setTimeout(open, 350);
+    else open();
+  };
   const openDebtsSheet = useCallback(() => setShowDebtsSheet(true), []);
   const reminderProfiles = useProfileStore((s) => s.profiles);
   const reminderProfile = useProfileStore((s) => s.activeProfile);
@@ -1463,7 +1473,8 @@ const HomeScreen = () => {
           activeOpacity={0.7}
         >
           <Text style={styles.completedTitle}>
-            {showCompleted ? '▼' : '▶'} {t('home.completed')} ({completedClients.length})
+            {t('home.completed')} ({completedClients.length}){' '}
+            <Ionicons name={showCompleted ? 'chevron-up' : 'chevron-down'} size={chromeSize(15)} />
           </Text>
         </TouchableOpacity>
         {showCompleted && (
@@ -1497,7 +1508,7 @@ const HomeScreen = () => {
               }}
               activeOpacity={0.7}
             >
-              <Text style={styles.deleteAllBtnText}>🗑️ {t('home.deleteAll')}</Text>
+              <Text style={styles.deleteAllBtnText}>{t('home.deleteAll')}</Text>
             </TouchableOpacity>
           </>
         )}
@@ -1595,12 +1606,10 @@ const HomeScreen = () => {
                   )}
                 </TouchableOpacity>
                 )}
-              </View>
 
-              {showSecondaryActions && (
-              <View style={styles.actionCompactShortcutRow}>
+                {showSecondaryActions && (
                 <TouchableOpacity
-                  style={styles.actionCompactShortcut}
+                  style={[styles.actionCompactButton, styles.actionCompactNeutral]}
                   onPress={() => {
                     hapticSelection();
                     setShowNoteModal(true);
@@ -1609,12 +1618,44 @@ const HomeScreen = () => {
                   accessibilityRole="button"
                   accessibilityLabel={t('home.newNote')}
                 >
-                  <Ionicons name="document-text-outline" size={chromeSize(16)} color={colors.warningDarker} />
-                  <Text style={styles.actionCompactShortcutText} numberOfLines={1}>
+                  <Ionicons name="document-text-outline" size={chromeSize(17)} color={colors.warningDarker} />
+                  <Text style={styles.actionCompactNeutralText} numberOfLines={1}>
                     {t('home.note')}
                   </Text>
                 </TouchableOpacity>
+                )}
 
+                {showSecondaryActions && !roomyActions && (
+                <TouchableOpacity
+                  style={[styles.actionCompactButton, styles.actionCompactNeutral]}
+                  onPress={() => {
+                    hapticSelection();
+                    setShowMore(true);
+                  }}
+                  activeOpacity={0.72}
+                  accessibilityRole="button"
+                  accessibilityLabel={pendingTransferCount > 0
+                    ? `${t('home.more')}. ${t('home.transfers')}: ${pendingTransferCount}`
+                    : t('home.more')}
+                >
+                  <Ionicons name="ellipsis-horizontal" size={chromeSize(17)} color={colors.textSecondary} />
+                  <Text style={styles.actionCompactNeutralText} numberOfLines={1}>
+                    {t('home.more')}
+                  </Text>
+                  {pendingTransferCount > 0 && (
+                    <View style={[styles.actionCompactBadge, styles.actionCompactTransferBadge]}>
+                      <Text style={styles.actionCompactBadgeText}>
+                        {pendingTransferCount > 99 ? '99+' : pendingTransferCount}
+                      </Text>
+                    </View>
+                  )}
+                </TouchableOpacity>
+                )}
+              </View>
+
+              {/* Con lugar de sobra van a la vista; en el teléfono, dentro de «Más». */}
+              {showSecondaryActions && roomyActions && (
+              <View style={styles.actionCompactShortcutRow}>
                 <TouchableOpacity
                   style={styles.actionCompactShortcut}
                   onPress={() => {
@@ -1684,7 +1725,6 @@ const HomeScreen = () => {
             iconStyle={searchIconStyle}
             inputStyle={styles.searchInput}
             clearButtonStyle={styles.clearBtn}
-            clearTextStyle={styles.clearBtnText}
           />
           <TouchableOpacity
             style={[styles.filterToggleBtn, showFilters && styles.filterToggleBtnActive]}
@@ -1739,7 +1779,7 @@ const HomeScreen = () => {
                     accessibilityState={{ selected: activeFilters.has('once_starred') }}
                   >
                     <Text style={[styles.filterChipText, activeFilters.has('once_starred') && styles.filterChipTextActive]}>
-                      ⭐ {t('home.filterOnceStarred')}
+                      {t('home.filterOnceStarred')}
                     </Text>
                   </TouchableOpacity>
                   <TouchableOpacity
@@ -1750,7 +1790,7 @@ const HomeScreen = () => {
                     accessibilityState={{ selected: activeFilters.has('con_deuda') }}
                   >
                     <Text style={[styles.filterChipText, activeFilters.has('con_deuda') && styles.filterChipTextActive]}>
-                      💰 {t('home.filterWithDebt')}
+                      {t('home.filterWithDebt')}
                     </Text>
                   </TouchableOpacity>
                 </View>
@@ -1783,7 +1823,7 @@ const HomeScreen = () => {
                       accessibilityState={{ selected: activeFilters.has(`freq_${freq}`) }}
                     >
                       <Text style={[styles.filterChipText, activeFilters.has(`freq_${freq}`) && styles.filterChipTextActive]}>
-                        📆 {t(`freq.${freq}`)}
+                        {t(`freq.${freq}`)}
                       </Text>
                     </TouchableOpacity>
                   ))}
@@ -2018,6 +2058,15 @@ const HomeScreen = () => {
         onClose={closeProfileSwitcher}
       />
 
+      <HomeMoreSheet
+        visible={showMore}
+        pendingTransferCount={pendingTransferCount}
+        onTransfers={() => leaveMore(() => setShowTransfersSheet(true))}
+        onCalendar={() => leaveMore(() => setShowCalendar(true))}
+        onClose={closeMore}
+        fontScale={fontScale}
+      />
+
       {/* Calendario (solo vista del mes) */}
       <CalendarModal
         visible={showCalendar}
@@ -2116,6 +2165,8 @@ const getStyles = (
     gap: s(3),
   },
   actionCompactClient: {
+    // El texto más largo de la fila.
+    flex: 1.5,
     backgroundColor: colors.primaryLighter,
     borderColor: colors.primaryLight,
   },
@@ -2209,8 +2260,8 @@ const getStyles = (
     alignItems: 'center',
     backgroundColor: colors.sectionBackground,
     borderRadius: s(10),
-    paddingHorizontal: s(10),
-    height: s(38),
+    paddingHorizontal: s(12),
+    height: s(44),
   },
   searchIcon: {
     fontSize: s(16),
@@ -2225,14 +2276,11 @@ const getStyles = (
   clearBtn: {
     padding: s(10),
   },
-  clearBtnText: {
-    fontSize: s(16),
-    color: colors.textHint,
-  },
   filterToggleBtn: {
     backgroundColor: colors.sectionBackground,
     paddingHorizontal: s(12),
-    paddingVertical: isWide ? s(10) : s(8),
+    minHeight: s(44),
+    justifyContent: 'center',
     borderRadius: s(10),
     borderWidth: 1,
     borderColor: 'transparent',

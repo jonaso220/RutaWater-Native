@@ -31,6 +31,8 @@ interface Props {
   // Día de la lista en la que está la tarjeta: la foto es la de la dirección de ese día.
   visitDay?: string;
   fontScale?: number;
+  // Botón de la fila «agregar» de Inicio: más alto y con el texto corto.
+  compact?: boolean;
 }
 
 const HousePhotoPage: React.FC<{
@@ -360,7 +362,7 @@ const HousePhotoModal: React.FC<Props & { visible: boolean; onClose: () => void 
 };
 
 /** Etiqueta de la tarjeta: «Añadir foto», o «Ver casa» si ya la tiene. */
-const HousePhotoButton: React.FC<Props> = ({ client, visitDay, fontScale = 1 }) => {
+const HousePhotoButton: React.FC<Props> = ({ client, visitDay, fontScale = 1, compact = false }) => {
   const { colors } = useTheme();
   const { t } = useTranslation();
   const styles = useMemo(() => getStyles(colors, fontScale), [colors, fontScale]);
@@ -373,17 +375,19 @@ const HousePhotoButton: React.FC<Props> = ({ client, visitDay, fontScale = 1 }) 
   return (
     <>
       <TouchableOpacity
-        style={[styles.badge, hasPhoto && styles.badgeFilled]}
+        style={[styles.badge, compact && styles.badgeCompact, hasPhoto && styles.badgeFilled]}
         onPress={() => { setMounted(true); setOpen(true); }}
         accessibilityRole="button"
         accessibilityLabel={`${label}: ${client.name}`}
       >
         <Ionicons
           name={hasPhoto ? 'image' : 'camera-outline'}
-          size={Math.round(13 * fontScale)}
+          size={Math.round((compact ? 16 : 13) * fontScale)}
           color={hasPhoto ? colors.primaryText : colors.primary}
         />
-        <Text style={[styles.badgeText, hasPhoto && styles.badgeTextFilled]}>{label}</Text>
+        <Text style={[styles.badgeText, compact && styles.badgeTextCompact, hasPhoto && styles.badgeTextFilled]}>
+          {compact && !hasPhoto ? t('housePhoto.short') : label}
+        </Text>
       </TouchableOpacity>
       {mounted && (
         <HousePhotoModal
@@ -412,6 +416,14 @@ const getStyles = (colors: ThemeColors, scale: number) => {
       borderColor: colors.primaryInactiveBorder,
       backgroundColor: colors.card,
     },
+    badgeCompact: {
+      minHeight: s(36),
+      paddingHorizontal: s(11),
+      borderRadius: s(10),
+      borderColor: 'transparent',
+      backgroundColor: colors.sectionBackground,
+    },
+    badgeTextCompact: { fontSize: s(13) },
     badgeFilled: { backgroundColor: colors.primaryLighter },
     badgeText: { fontSize: s(12), fontWeight: '700', color: colors.primary },
     badgeTextFilled: { color: colors.primaryText },

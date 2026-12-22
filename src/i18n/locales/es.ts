@@ -154,6 +154,9 @@ export default {
     quickActionsHint: 'Todo lo necesario sin ocupar espacio en Inicio',
     calendar: 'Calendario',
     transfers: 'Transferencias',
+    transfersPending_one: '{{count}} pendiente',
+    transfersPending_other: '{{count}} pendientes',
+    more: 'Más',
     noClientsSubtitle: 'Agrega uno a este día o elige otro día arriba.',
     addClientToDay: 'Agregar cliente a {{day}}',
     gettingStartedTitle: 'Empieza tu reparto',
@@ -602,7 +605,8 @@ export default {
   },
   clientCard: {
     trackingLinkLine: 'Mira el camión en vivo: {{url}}',
-    editShort: 'Editar',
+    productsShort: 'Productos',
+    noteShort: 'Nota',
     note: 'NOTA',
     changePosition: 'Cambiar posición',
     currentPosition: 'Posición actual: {{pos}}\nIngresa la nueva posición:',
@@ -644,6 +648,7 @@ export default {
 
   housePhoto: {
     title: 'Foto de la casa',
+    short: 'Foto',
     add: 'Añadir foto',
     view: 'Ver casa',
     empty: 'Todavía no hay foto. Saca una del frente de la casa para reconocerla al llegar.',

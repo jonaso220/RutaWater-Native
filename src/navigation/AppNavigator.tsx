@@ -1,5 +1,6 @@
 import React from 'react';
 import { Platform, Text, View } from 'react-native';
+import Ionicons from 'react-native-vector-icons/Ionicons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
@@ -32,21 +33,12 @@ const TabNavigator = () => {
   // screens (see useLayout) so they don't look tiny on an iPad/Mac.
   const s = (v: number) => Math.round(v * fontScale);
   // On wide screens (iPad/Mac) there's no home-indicator inset and the scaled
-  // emoji icons are tall, so the bar needs extra height + bottom room or the
-  // label gets clipped against the bottom edge.
+  // icons are tall, so the bar needs extra height + bottom room or the label
+  // gets clipped against the bottom edge.
   const isWideNav = width >= 900 && !isPhoneLandscape;
-  // On wide screens the scaled emoji gets clipped at the bottom inside the tab
-  // bar's icon slot. Wrapping it in a roomy, centered box (instead of forcing a
-  // big lineHeight, which pushes the glyph down and clips it more) gives the
-  // emoji space above and below. Phone keeps the plain text icon untouched.
-  const renderTabIcon = (emoji: string) =>
-    isWideNav ? (
-      <View style={{ height: s(36), justifyContent: 'center', alignItems: 'center' }}>
-        <Text style={{ fontSize: s(22), lineHeight: s(26), textAlign: 'center' }}>{emoji}</Text>
-      </View>
-    ) : (
-      <Text style={{ fontSize: s(isPhoneLandscape ? 18 : 22) }}>{emoji}</Text>
-    );
+  const renderTabIcon = (name: string) => ({ focused, color }: { focused: boolean; color: string }) => (
+    <Ionicons name={focused ? name : `${name}-outline`} size={s(isPhoneLandscape ? 20 : 24)} color={color} />
+  );
 
   return (
     <>
@@ -113,7 +105,7 @@ const TabNavigator = () => {
             ),
             headerRight: () => <ProfileSwitcherButton />,
             tabBarLabel: t('nav.home'),
-            tabBarIcon: () => renderTabIcon('🏠'),
+            tabBarIcon: renderTabIcon('home'),
           }}
         />
         <Tab.Screen
@@ -134,7 +126,7 @@ const TabNavigator = () => {
               </View>
             ),
             tabBarLabel: t('nav.directory'),
-            tabBarIcon: () => renderTabIcon('📋'),
+            tabBarIcon: renderTabIcon('people'),
           }}
         />
         <Tab.Screen
@@ -143,7 +135,7 @@ const TabNavigator = () => {
           options={{
             headerTitle: t('nav.settings'),
             tabBarLabel: t('nav.settings'),
-            tabBarIcon: () => renderTabIcon('⚙️'),
+            tabBarIcon: renderTabIcon('settings'),
           }}
         />
       </Tab.Navigator>

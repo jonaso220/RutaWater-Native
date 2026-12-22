@@ -39,6 +39,9 @@ const ADDRESS_TYPE_ICONS: Record<ClientAddressType, string> = {
   other: 'location-outline',
 };
 
+const HEADER_HIT_SLOP = { top: 4, bottom: 4, left: 3, right: 3 };
+const BADGE_HIT_SLOP = { top: 6, bottom: 6, left: 3, right: 3 };
+
 const formatClientName = (name: string) => name
   .trim()
   .toLocaleLowerCase()
@@ -177,6 +180,11 @@ const ClientCard: React.FC<ClientCardProps> = ({
         };
       });
   }, [dayProducts, allProducts]);
+
+  const hasActiveBadges = (!!onDebt && (!!hasDebt || creditTotal > 0))
+    || (!!hasPendingTransfer && !!onTransfer)
+    || (!!client.alarm && !!onAlarm)
+    || (!!hasRelationships && !!onRelationships);
 
   const handleOrderTap = () => {
     if (!onChangePosition) return;
@@ -583,6 +591,7 @@ const ClientCard: React.FC<ClientCardProps> = ({
           <TouchableOpacity
             style={styles.orderCircle}
             onPress={handleOrderTap}
+            hitSlop={{ top: 7, bottom: 7, left: 7, right: 4 }}
             activeOpacity={onChangePosition ? 0.65 : 1}
             accessibilityRole="button"
             accessibilityLabel={t('clientCard.position', { position: index + 1 })}
@@ -590,14 +599,22 @@ const ClientCard: React.FC<ClientCardProps> = ({
             <Text style={styles.orderCircleText}>{index + 1}</Text>
           </TouchableOpacity>
 
-          <Text style={styles.clientName} numberOfLines={1}>
-            {formatClientName(client.name || '')}
-          </Text>
+          <View style={styles.identity}>
+            <Text style={styles.clientName} numberOfLines={1}>
+              {formatClientName(client.name || '')}
+            </Text>
+            <Text style={[styles.clientFrequency, client.freq === 'once' && styles.clientFrequencyOnce]} numberOfLines={1}>
+              {client.freq === 'once'
+                ? (client.specificDate ? t('clientCard.onceWithDate', { date: formatShortDate(client.specificDate) }) : t('clientCard.onceLabel'))
+                : t(`freq.${client.freq}`)}
+            </Text>
+          </View>
 
           {onToggleStar && (
             <TouchableOpacity
               onPress={onToggleStar}
               style={[styles.headerIconButton, starred && styles.headerIconButtonStarred]}
+              hitSlop={HEADER_HIT_SLOP}
               accessibilityRole="button"
               accessibilityLabel={starred ? t('clientCard.removeFavorite') : t('clientCard.addFavorite')}
             >
@@ -612,6 +629,7 @@ const ClientCard: React.FC<ClientCardProps> = ({
           <TouchableOpacity
             onPress={() => setShowActionsMenu(true)}
             style={styles.headerIconButton}
+            hitSlop={HEADER_HIT_SLOP}
             accessibilityRole="button"
             accessibilityLabel={t('clientCard.moreActions')}
           >
@@ -619,29 +637,26 @@ const ClientCard: React.FC<ClientCardProps> = ({
           </TouchableOpacity>
         </View>
 
-        {/* Debt stays one tap away; the remaining badges only show active states. */}
+        {/* Solo lo que el cliente tiene hoy; lo que falta se agrega desde la fila de abajo. */}
+        {hasActiveBadges && (
         <View style={styles.badgesRow}>
-          {onDebt && (
+          {hasDebt && onDebt && (
             <TouchableOpacity
               onPress={onDebt}
-              style={[styles.statusBadge, hasDebt ? styles.debtBadge : styles.addDebtBadge]}
+              style={[styles.statusBadge, styles.debtBadge]}
+              hitSlop={BADGE_HIT_SLOP}
               accessibilityRole="button"
-              accessibilityLabel={hasDebt ? t('clientCard.manageDebt') : t('clientCard.addDebt')}
+              accessibilityLabel={t('clientCard.manageDebt')}
             >
-              <Ionicons
-                name={hasDebt ? 'cash-outline' : 'add-circle-outline'}
-                size={s(13)}
-                color={hasDebt ? colors.danger : colors.primary}
-              />
-              <Text style={[styles.statusBadgeText, hasDebt ? styles.debtBadgeText : styles.addDebtBadgeText]}>
-                {hasDebt ? t('clientCard.debt') : t('clientCard.addDebt')}
-              </Text>
+              <Ionicons name="cash-outline" size={s(15)} color={colors.danger} />
+              <Text style={[styles.statusBadgeText, styles.debtBadgeText]}>{t('clientCard.debt')}</Text>
             </TouchableOpacity>
           )}
           {creditTotal > 0 && onDebt && (
             <TouchableOpacity
               onPress={onDebt}
               style={[styles.statusBadge, styles.creditBadge]}
+              hitSlop={BADGE_HIT_SLOP}
               accessibilityRole="button"
               accessibilityLabel={t('credit.badge', { amount: formatMoney(creditTotal) })}
             >
@@ -652,25 +667,25 @@ const ClientCard: React.FC<ClientCardProps> = ({
             </TouchableOpacity>
           )}
           {hasPendingTransfer && onTransfer && (
-            <TouchableOpacity onPress={onTransfer} style={[styles.statusBadge, styles.transferBadge]}>
+            <TouchableOpacity onPress={onTransfer} style={[styles.statusBadge, styles.transferBadge]} hitSlop={BADGE_HIT_SLOP}>
               <MaterialCommunityIcons name="bank-transfer" size={s(14)} color={colors.successText} />
               <Text style={[styles.statusBadgeText, styles.transferBadgeText]}>{t('clientCard.transfer')}</Text>
             </TouchableOpacity>
           )}
           {client.alarm && onAlarm ? (
-            <TouchableOpacity onPress={onAlarm} style={[styles.statusBadge, styles.alarmBadge]}>
+            <TouchableOpacity onPress={onAlarm} style={[styles.statusBadge, styles.alarmBadge]} hitSlop={BADGE_HIT_SLOP}>
               <Ionicons name="notifications-outline" size={s(13)} color={colors.warningDark} />
               <Text style={[styles.statusBadgeText, styles.alarmBadgeText]} numberOfLines={1}>{client.alarm}</Text>
             </TouchableOpacity>
           ) : null}
           {hasRelationships && onRelationships && (
-            <TouchableOpacity onPress={onRelationships} style={[styles.statusBadge, styles.familyBadge]}>
+            <TouchableOpacity onPress={onRelationships} style={[styles.statusBadge, styles.familyBadge]} hitSlop={BADGE_HIT_SLOP}>
               <Ionicons name="people-outline" size={s(13)} color={colors.primaryText} />
               <Text style={[styles.statusBadgeText, styles.familyBadgeText]}>{t('relationships.badge')} · {relationshipCount}</Text>
             </TouchableOpacity>
           )}
-          <HousePhotoButton key={client.id} client={client} visitDay={visitDay} fontScale={fontScale} />
         </View>
+        )}
 
         {/* Address with location button */}
         {dayLocation.address ? (
@@ -709,15 +724,14 @@ const ClientCard: React.FC<ClientCardProps> = ({
             <View style={styles.productsRow}>
               {productList.map((p) => (
                 <View key={p.id} style={styles.productChip}>
-                  <ProductIcon value={p.emoji} size={s(15)} style={styles.productEmoji} />
+                  <ProductIcon value={p.emoji} size={s(17)} style={styles.productEmoji} />
                   <Text style={styles.productQty}>{p.qty}</Text>
                   <Text style={styles.productShort}>{p.short}</Text>
                 </View>
               ))}
               {/* Pegado al último producto: se lee como "editar productos", no el cliente. */}
               <View style={styles.inlineEditChip}>
-                <Ionicons name="pencil" size={s(13)} color={colors.primary} />
-                <Text style={styles.inlineEditText}>{t('clientCard.editShort')}</Text>
+                <Ionicons name="pencil" size={s(15)} color={colors.primary} />
               </View>
             </View>
           </TouchableOpacity>
@@ -732,56 +746,57 @@ const ClientCard: React.FC<ClientCardProps> = ({
             accessibilityRole="button"
             accessibilityLabel={t('clientCard.editNote')}
           >
-            <Ionicons name="document-text" size={s(14)} color={colors.warningDark} />
+            <Ionicons name="document-text-outline" size={s(16)} color={colors.warningDarker} />
             <Text style={styles.notesText} numberOfLines={3}>
               {parseTextWithLinks(client.notes, colors.primary, openNoteLink, copyNoteLink)}
             </Text>
-            <View style={[styles.inlineEditChip, styles.inlineEditChipNote]}>
-              <Ionicons name="pencil" size={s(13)} color={colors.primary} />
-              <Text style={styles.inlineEditText}>{t('clientCard.editShort')}</Text>
-            </View>
+            <Ionicons name="pencil" size={s(15)} color={colors.primary} />
           </TouchableOpacity>
         ) : null}
         {/* Fuera de la fila de la nota: un toque que erra no abre el editor. */}
         {client.notes ? <NoteLinkChips text={client.notes} scale={fontScale} /> : null}
 
-        {/* Missing details remain discoverable without crowding populated cards. */}
-        {(productList.length === 0 || !client.notes) ? (
-          <View style={styles.quickAddRow}>
-            {productList.length === 0 && (
-              <TouchableOpacity
-                style={styles.quickAddButton}
-                onPress={onEditProducts || onEdit}
-                activeOpacity={0.65}
-                accessibilityRole="button"
-                accessibilityLabel={t('clientCard.addProducts')}
-              >
-                <Ionicons name="cube-outline" size={s(15)} color={colors.primary} />
-                <Text style={styles.quickAddText}>{t('clientCard.addProducts')}</Text>
-              </TouchableOpacity>
-            )}
-            {!client.notes && (
-              <TouchableOpacity
-                style={styles.quickAddButton}
-                onPress={onEditNotes || onEdit}
-                activeOpacity={0.65}
-                accessibilityRole="button"
-                accessibilityLabel={t('clientCard.addNote')}
-              >
-                <Ionicons name="document-text-outline" size={s(15)} color={colors.primary} />
-                <Text style={styles.quickAddText}>{t('clientCard.addNote')}</Text>
-              </TouchableOpacity>
-            )}
-          </View>
-        ) : null}
-
-        {/* Freq badge */}
-        <View style={styles.freqRow}>
-          <Text style={[styles.badge, client.freq === 'once' && styles.badgeOnce]}>
-            {client.freq === 'once'
-              ? (client.specificDate ? t('clientCard.onceWithDate', { date: formatShortDate(client.specificDate) }) : t('clientCard.onceLabel'))
-              : t(`freq.${client.freq}`)}
-          </Text>
+        {/* Agregar: todo en una fila, y solo lo que todavía no tiene. */}
+        <View style={styles.quickAddRow}>
+          {!hasDebt && onDebt && (
+            <TouchableOpacity
+              style={styles.quickAddButton}
+              onPress={onDebt}
+              activeOpacity={0.65}
+              accessibilityRole="button"
+              accessibilityLabel={t('clientCard.addDebt')}
+            >
+              <Ionicons name="add" size={s(16)} color={colors.primary} />
+              <Text style={styles.quickAddText}>{t('clientCard.debt')}</Text>
+            </TouchableOpacity>
+          )}
+          {productList.length === 0 && (
+            <TouchableOpacity
+              style={styles.quickAddButton}
+              onPress={onEditProducts || onEdit}
+              activeOpacity={0.65}
+              accessibilityRole="button"
+              accessibilityLabel={t('clientCard.addProducts')}
+            >
+              <Ionicons name="add" size={s(16)} color={colors.primary} />
+              <Text style={styles.quickAddText}>{t('clientCard.productsShort')}</Text>
+            </TouchableOpacity>
+          )}
+          {!client.notes && (
+            <TouchableOpacity
+              style={styles.quickAddButton}
+              onPress={onEditNotes || onEdit}
+              activeOpacity={0.65}
+              accessibilityRole="button"
+              accessibilityLabel={t('clientCard.addNote')}
+            >
+              <Ionicons name="add" size={s(16)} color={colors.primary} />
+              <Text style={styles.quickAddText}>{t('clientCard.noteShort')}</Text>
+            </TouchableOpacity>
+          )}
+          {/* Siempre en el mismo lugar: si cambiara de fila al guardar la primera
+              foto, la ventana se cerraría sola. */}
+          <HousePhotoButton key={client.id} client={client} visitDay={visitDay} fontScale={fontScale} compact />
         </View>
 
         {/* Action bar: tomorrow swaps "En camino" for the visit reminder. */}
@@ -952,7 +967,7 @@ const getStyles = (colors: ThemeColors, scale: number = 1) => {
     cardBody: {
       flex: 1,
       padding: s(12),
-      gap: s(6),
+      gap: s(8),
     },
     headerRow: {
       flexDirection: 'row',
@@ -1013,25 +1028,36 @@ const getStyles = (colors: ThemeColors, scale: number = 1) => {
       padding: s(6),
       borderRadius: s(6),
     },
-    clientName: {
+    identity: {
       flex: 1,
-      fontSize: s(17),
+      minWidth: 0,
+    },
+    clientName: {
+      fontSize: s(18),
       fontWeight: '800',
       color: colors.textPrimary,
+    },
+    clientFrequency: {
+      fontSize: s(13),
+      fontWeight: '600',
+      color: colors.textMuted,
+    },
+    clientFrequencyOnce: {
+      color: colors.warningDarker,
+    },
+    statusBadge: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: s(5),
+      minHeight: s(32),
+      paddingHorizontal: s(10),
+      borderRadius: s(10),
+      borderWidth: 1,
     },
     badgesRow: {
       flexDirection: 'row',
       flexWrap: 'wrap',
       gap: s(6),
-    },
-    statusBadge: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: s(4),
-      minHeight: s(26),
-      paddingHorizontal: s(8),
-      borderRadius: s(8),
-      borderWidth: 1,
     },
     statusBadgeText: {
       fontSize: s(12),
@@ -1043,13 +1069,6 @@ const getStyles = (colors: ThemeColors, scale: number = 1) => {
     },
     debtBadgeText: {
       color: colors.danger,
-    },
-    addDebtBadge: {
-      backgroundColor: colors.primaryLight,
-      borderColor: colors.primaryBorder,
-    },
-    addDebtBadgeText: {
-      color: colors.primary,
     },
     creditBadge: {
       backgroundColor: colors.successLighter,
@@ -1093,16 +1112,12 @@ const getStyles = (colors: ThemeColors, scale: number = 1) => {
     addressButton: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: s(6),
+      gap: s(8),
+      minHeight: s(44),
       backgroundColor: colors.sectionBackground,
-      borderWidth: 1,
-      borderColor: colors.cardBorder,
       borderRadius: s(12),
       paddingVertical: s(9),
-      paddingHorizontal: s(10),
-      marginTop: s(2),
-      alignSelf: 'flex-start',
-      maxWidth: '100%',
+      paddingHorizontal: s(12),
     },
     mapsPinIcon: {
       fontSize: s(16),
@@ -1128,68 +1143,59 @@ const getStyles = (colors: ThemeColors, scale: number = 1) => {
     productChip: {
       flexDirection: 'row',
       alignItems: 'center',
-      backgroundColor: colors.card,
-      paddingVertical: s(4),
-      paddingHorizontal: s(10),
-      borderRadius: 999,
-      borderWidth: 1,
-      borderColor: colors.cardBorder,
-      gap: s(4),
+      backgroundColor: colors.primaryLighter,
+      minHeight: s(36),
+      paddingHorizontal: s(12),
+      borderRadius: s(12),
+      gap: s(5),
     },
     productEmoji: {
       fontSize: s(14),
     },
     productQty: {
-      fontSize: s(13),
+      fontSize: s(17),
       fontWeight: '800',
-      color: colors.primary,
+      color: colors.primaryText,
     },
     productShort: {
-      fontSize: s(12),
+      fontSize: s(14),
       fontWeight: '600',
       color: colors.textSecondary,
     },
     notesRow: {
       flexDirection: 'row',
       alignItems: 'flex-start',
-      gap: s(6),
-      backgroundColor: colors.sectionBackground,
-      borderRadius: s(10),
-      padding: s(8),
-      marginTop: s(2),
-      borderWidth: 1,
-      borderColor: colors.cardBorder,
+      gap: s(8),
+      minHeight: s(40),
+      backgroundColor: colors.warningAmberBg,
+      borderRadius: s(12),
+      paddingVertical: s(10),
+      paddingHorizontal: s(12),
     },
     notesText: {
       flex: 1,
-      fontSize: s(13),
+      fontSize: s(14),
       color: colors.textSecondary,
       fontWeight: '500',
       lineHeight: s(18),
     },
-    // Mismo lenguaje visual que "Añadir nota" (borde punteado) para que se
-    // entienda que es una acción sobre esa fila.
     inlineEditChip: {
+      width: s(36),
+      height: s(36),
+      borderRadius: s(12),
+      backgroundColor: colors.sectionBackground,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    quickAddButton: {
+      minHeight: s(36),
       flexDirection: 'row',
       alignItems: 'center',
-      gap: s(4),
-      paddingVertical: s(4),
-      paddingHorizontal: s(9),
-      borderRadius: 999,
-      borderWidth: 1,
-      borderStyle: 'dashed',
-      borderColor: colors.primaryBorder,
-    },
-    inlineEditChipNote: {
-      alignSelf: 'flex-start',
-      marginTop: s(-2),
-      marginRight: s(-2),
-      backgroundColor: colors.card,
-    },
-    inlineEditText: {
-      fontSize: s(12),
-      fontWeight: '700',
-      color: colors.primary,
+      gap: s(3),
+      paddingLeft: s(8),
+      paddingRight: s(11),
+      borderRadius: s(10),
+      backgroundColor: colors.sectionBackground,
     },
     quickAddRow: {
       flexDirection: 'row',
@@ -1197,20 +1203,8 @@ const getStyles = (colors: ThemeColors, scale: number = 1) => {
       gap: s(7),
       marginTop: s(3),
     },
-    quickAddButton: {
-      minHeight: s(34),
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: s(5),
-      paddingHorizontal: s(10),
-      borderRadius: s(10),
-      backgroundColor: colors.sectionBackground,
-      borderWidth: 1,
-      borderStyle: 'dashed',
-      borderColor: colors.cardBorder,
-    },
     quickAddText: {
-      fontSize: s(12),
+      fontSize: s(13),
       fontWeight: '700',
       color: colors.primary,
     },
@@ -1228,15 +1222,6 @@ const getStyles = (colors: ThemeColors, scale: number = 1) => {
       overflow: 'hidden',
       alignSelf: 'flex-start',
     },
-    badgeOnce: {
-      color: colors.warning,
-      backgroundColor: 'transparent',
-      borderWidth: 1.5,
-      borderColor: colors.warning,
-      paddingHorizontal: s(10),
-      paddingVertical: s(4),
-      borderRadius: s(20),
-    },
     actionBar: {
       flexDirection: 'row',
       alignItems: 'center',
@@ -1247,9 +1232,9 @@ const getStyles = (colors: ThemeColors, scale: number = 1) => {
       borderTopColor: colors.sectionBackground,
     },
     actionBtnDark: {
-      width: s(40),
-      height: s(40),
-      borderRadius: s(11),
+      width: s(46),
+      height: s(46),
+      borderRadius: s(12),
       backgroundColor: colors.sectionBackground,
       borderWidth: 1,
       borderColor: colors.cardBorder,
@@ -1261,8 +1246,8 @@ const getStyles = (colors: ThemeColors, scale: number = 1) => {
     },
     enCaminoBtn: {
       flex: 1.2,
-      height: s(40),
-      borderRadius: s(11),
+      height: s(46),
+      borderRadius: s(12),
       backgroundColor: colors.successLighter,
       borderWidth: 1,
       borderColor: colors.successBorder,
@@ -1273,7 +1258,7 @@ const getStyles = (colors: ThemeColors, scale: number = 1) => {
     },
     enCaminoText: {
       color: colors.successText,
-      fontSize: s(13),
+      fontSize: s(14),
       fontWeight: '700',
     },
     tomorrowVisitBtn: {
@@ -1285,8 +1270,8 @@ const getStyles = (colors: ThemeColors, scale: number = 1) => {
     },
     addPhoneBtn: {
       flex: 1,
-      height: s(36),
-      borderRadius: s(8),
+      height: s(46),
+      borderRadius: s(12),
       backgroundColor: colors.sectionBackground,
       flexDirection: 'row',
       justifyContent: 'center',
@@ -1303,7 +1288,7 @@ const getStyles = (colors: ThemeColors, scale: number = 1) => {
     },
     doneButton: {
       flex: 0.9,
-      height: s(40),
+      height: s(46),
       backgroundColor: colors.primary,
       paddingHorizontal: s(10),
       borderRadius: s(11),

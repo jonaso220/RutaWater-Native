@@ -148,6 +148,7 @@ export default {
     showResults_other: 'Show {{count}} stops',
     loadingClients: 'Loading clients...',
     selectTime: 'Select time',
+    alarmHint: 'Reminds you that day to visit {{name}}.',
     tapToUndo: 'Tap to undo',
     client: 'Client',
     note: 'Note',
@@ -193,8 +194,8 @@ export default {
     exactAlarmPermissionTitle: 'Allow exact alarms',
     exactAlarmPermissionMsg: 'Android needs an additional permission for the alarm to ring at the selected time. Enable "Alarms & reminders" and try again.',
     openAlarmSettings: 'Open settings',
-    addTransfer: 'Add transfer?',
-    addTransferMsg: 'Confirm pending transfer from {{name}}',
+    addTransfer: 'Record transfer?',
+    addTransferMsg: "It will stay in Transfers so you can check whether {{name}}'s payment arrived.",
     transferSaveError: 'The transfer could not be saved. Please try again.',
     limitReached: 'Limit reached',
     limitMessage: 'You have reached the {{limit}} client limit on the free plan. Upgrade to Premium for unlimited clients.',
@@ -633,6 +634,7 @@ export default {
     addDebt: 'Add debt',
     manageDebt: 'Manage debt',
     manageTransfer: 'Manage transfer',
+    addTransfer: 'Record transfer',
     manageAlarm: 'Manage reminder',
     manageFamily: 'Manage family',
     editClient: 'Edit client',
@@ -887,6 +889,7 @@ export default {
 
   // Debt Modal
   debtModal: {
+    title: 'Debt and balance',
     confirmPayment: 'Confirm payment',
     paidConfirm: '{{name}} paid {{amount}}?',
     paid: 'Paid',
@@ -1019,7 +1022,7 @@ export default {
     noteLabel: 'Note',
     notePlaceholder: 'Write your note here...',
     frequencyLabel: 'Frequency',
-    dateLabel: 'Delivery date',
+    dateLabel: 'Date',
     startDateLabel: 'Starts on',
     selectDate: 'Select date',
     tapToChange: 'Tap to change date',

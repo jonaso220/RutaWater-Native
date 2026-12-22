@@ -162,7 +162,9 @@ const AlarmPicker: React.FC<AlarmPickerProps> = ({ client, selectedDay, onClose 
       <View style={styles.alarmOverlay}>
         <View style={styles.alarmModal}>
           <Text style={styles.alarmTitle}>{t('home.selectTime')}</Text>
-          <Text style={styles.alarmSubtitle} numberOfLines={1}>{displayClientName(client.name || '')}</Text>
+          <Text style={styles.alarmSubtitle}>
+            {t('home.alarmHint', { name: displayClientName(client.name || '') })}
+          </Text>
           <DateTimePicker
             value={alarmTime}
             mode="time"

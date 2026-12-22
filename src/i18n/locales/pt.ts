@@ -148,6 +148,7 @@ export default {
     showResults_other: 'Ver {{count}} paradas',
     loadingClients: 'Carregando clientes...',
     selectTime: 'Selecionar hora',
+    alarmHint: 'Avisa nesse dia que é hora de visitar {{name}}.',
     tapToUndo: 'Toque para desfazer',
     client: 'Cliente',
     note: 'Nota',
@@ -193,8 +194,8 @@ export default {
     exactAlarmPermissionTitle: 'Permita alarmes exatos',
     exactAlarmPermissionMsg: 'O Android precisa de uma permissão adicional para tocar o alarme no horário escolhido. Ative "Alarmes e lembretes" e tente novamente.',
     openAlarmSettings: 'Abrir ajustes',
-    addTransfer: 'Adicionar transferência?',
-    addTransferMsg: 'Confirmar transferência pendente de {{name}}',
+    addTransfer: 'Registrar transferência?',
+    addTransferMsg: 'Ficará em Transferências para você conferir se o pagamento de {{name}} chegou.',
     transferSaveError: 'Não foi possível salvar a transferência. Tente novamente.',
     limitReached: 'Limite atingido',
     limitMessage: 'Você atingiu o limite de {{limit}} clientes do plano gratuito. Atualize para Premium para clientes ilimitados.',
@@ -633,6 +634,7 @@ export default {
     addDebt: 'Adicionar dívida',
     manageDebt: 'Gerenciar dívida',
     manageTransfer: 'Gerenciar transferência',
+    addTransfer: 'Registrar transferência',
     manageAlarm: 'Gerenciar lembrete',
     manageFamily: 'Gerenciar familiares',
     editClient: 'Editar cliente',
@@ -887,6 +889,7 @@ export default {
 
   // Debt Modal
   debtModal: {
+    title: 'Dívida e saldo',
     confirmPayment: 'Confirmar pagamento',
     paidConfirm: '{{name}} pagou {{amount}}?',
     paid: 'Paga',
@@ -1019,7 +1022,7 @@ export default {
     noteLabel: 'Nota',
     notePlaceholder: 'Escreva sua nota aqui...',
     frequencyLabel: 'Frequência',
-    dateLabel: 'Data de entrega',
+    dateLabel: 'Data',
     startDateLabel: 'Começa em',
     selectDate: 'Selecionar data',
     tapToChange: 'Toque para mudar a data',

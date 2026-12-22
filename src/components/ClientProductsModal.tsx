@@ -10,7 +10,7 @@ import {
 } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { Client } from '../types';
-import { useProducts } from '../stores/productCatalogStore';
+import { useAllProducts, useProducts } from '../stores/productCatalogStore';
 import { useTheme } from '../theme/ThemeContext';
 import { ThemeColors } from '../theme/colors';
 import { useLayout } from '../hooks/useLayout';
@@ -42,7 +42,19 @@ const ClientProductsModal: React.FC<ClientProductsModalProps> = ({
   const { t } = useTranslation();
   const { width } = useWindowDimensions();
   const { fontScale } = useLayout();
-  const productsCatalog = useProducts();
+  const visibleProducts = useProducts();
+  const allProducts = useAllProducts();
+  // Un producto oculto del catálogo se sigue pudiendo corregir si el cliente lo tiene.
+  const productsCatalog = useMemo(() => {
+    const visibleIds = new Set(visibleProducts.map((product) => product.id));
+    const saved = client ? getClientProductsForDay(client, day) : {};
+    return [
+      ...visibleProducts,
+      ...allProducts.filter((product) => (
+        !visibleIds.has(product.id) && (parseInt(String(saved[product.id] || 0), 10) || 0) > 0
+      )),
+    ];
+  }, [allProducts, client, day, visibleProducts]);
   const styles = useMemo(
     () => getStyles(colors, width >= 600, getModalWidth(width), fontScale),
     [colors, fontScale, width],
@@ -57,13 +69,13 @@ const ClientProductsModal: React.FC<ClientProductsModalProps> = ({
     Object.entries(getClientProductsForDay(client, day)).forEach(([id, quantity]) => {
       nextProducts[id] = parseInt(String(quantity || 0), 10) || 0;
     });
-    productsCatalog.forEach((product) => {
+    visibleProducts.forEach((product) => {
       if (nextProducts[product.id] === undefined) nextProducts[product.id] = 0;
     });
     setProducts(nextProducts);
     setSaving(false);
     savingRef.current = false;
-  }, [client?.id, day, productsCatalog, visible]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [client?.id, day, visibleProducts, visible]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!client) return null;
 

@@ -12,7 +12,7 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import ModalOverlay from './ModalOverlay';
-import { ProductLabel } from './ProductIcon';
+import ProductQuantityRow from './ProductQuantityRow';
 import CollapsibleSection from './CollapsibleSection';
 import SettingsRow from './SettingsRow';
 import ClientInfoEditModal from './ClientInfoEditModal';
@@ -23,7 +23,7 @@ import ClientBillingInfoEditor from './ClientBillingInfoEditor';
 import DateTimePicker, { DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import auth from '@react-native-firebase/auth';
 import { Client, ClientAddress, ClientPhone } from '../types';
-import { useProducts } from '../stores/productCatalogStore';
+import { useAllProducts, useProducts } from '../stores/productCatalogStore';
 import { ALL_DAYS, FREQUENCIES, Frequency, getDayLabel, getFreqLabel } from '../constants/products';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import { useTheme } from '../theme/ThemeContext';
@@ -159,6 +159,12 @@ const EditClientModal: React.FC<EditClientModalProps> = ({
     name, address, phones, mapsLink, addresses, billing, products, notes, freq, startDate, visitDays, dayAddresses,
   ]);
   const catalogProducts = useProducts();
+  const allProducts = useAllProducts();
+  // Un producto oculto del catálogo se sigue pudiendo corregir si el cliente lo tiene.
+  const editableProducts = allProducts.filter((product) => (
+    catalogProducts.some((visibleProduct) => visibleProduct.id === product.id)
+    || (parseInt(String(client?.products?.[product.id] || 0), 10) || 0) > 0
+  ));
 
   useEffect(() => {
     if (client) {
@@ -727,7 +733,7 @@ const EditClientModal: React.FC<EditClientModalProps> = ({
     editsDays ? visitDays.map((day) => getDayLabel(day).slice(0, 3)).join(', ') : '',
     needsDate && startDate ? formatDisplayDate(startDate) : '',
   ].filter(Boolean).join(' · ');
-  const productsSummary = catalogProducts
+  const productsSummary = editableProducts
     .filter((p) => (products[p.id] || 0) > 0)
     .map((p) => `${products[p.id]} × ${p.label}`)
     .join(', ') || t('editModal.noProducts');
@@ -1011,34 +1017,14 @@ const EditClientModal: React.FC<EditClientModalProps> = ({
                 {hasSeparateDays(client) && (
                   <Text style={styles.dayAddressText}>{t('editModal.productsAllDaysHint')}</Text>
                 )}
-                {catalogProducts.map((p) => (
-                  <View key={p.id} style={styles.productRow}>
-                    <ProductLabel
-                      value={p.emoji}
-                      label={p.label}
-                      size={Math.round(18 * fontScale)}
-                      style={styles.productLabel}
-                    />
-                    <View style={styles.qtyControls}>
-                      <TouchableOpacity
-                        onPress={() => adjustQty(p.id, -1)}
-                        style={styles.qtyBtn}
-                        accessibilityRole="button"
-                        accessibilityLabel={`${p.label}: -1`}
-                      >
-                        <Ionicons name="remove" size={Math.round(20 * fontScale)} color={colors.textSecondary} />
-                      </TouchableOpacity>
-                      <Text style={styles.qtyValue}>{products[p.id] || 0}</Text>
-                      <TouchableOpacity
-                        onPress={() => adjustQty(p.id, 1)}
-                        style={[styles.qtyBtn, styles.qtyBtnPlus]}
-                        accessibilityRole="button"
-                        accessibilityLabel={`${p.label}: +1`}
-                      >
-                        <Ionicons name="add" size={Math.round(20 * fontScale)} color={colors.textWhite} />
-                      </TouchableOpacity>
-                    </View>
-                  </View>
+                {editableProducts.map((p) => (
+                  <ProductQuantityRow
+                    key={p.id}
+                    icon={p.emoji}
+                    label={p.label}
+                    quantity={products[p.id] || 0}
+                    onAdjust={(delta) => adjustQty(p.id, delta)}
+                  />
                 ))}
 
                 </CollapsibleSection>
@@ -1254,41 +1240,6 @@ const getStyles = (colors: ThemeColors, isTablet: boolean, modalWidth?: number, 
     marginTop: s(8),
     marginBottom: s(24),
     overflow: 'hidden',
-  },
-  productRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingVertical: s(8),
-    borderBottomWidth: 1,
-    borderBottomColor: colors.sectionBackground,
-  },
-  productLabel: {
-    fontSize: s(16),
-    color: colors.textSecondary,
-  },
-  qtyControls: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: s(12),
-  },
-  qtyBtn: {
-    width: s(44),
-    height: s(44),
-    borderRadius: s(8),
-    backgroundColor: colors.sectionBackground,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  qtyBtnPlus: {
-    backgroundColor: colors.primary,
-  },
-  qtyValue: {
-    fontSize: s(18),
-    fontWeight: '700',
-    color: colors.textPrimary,
-    minWidth: s(24),
-    textAlign: 'center',
   },
   notesInput: {
     backgroundColor: colors.inputBackground,

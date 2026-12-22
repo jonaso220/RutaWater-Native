@@ -346,7 +346,12 @@ const DebtModal: React.FC<DebtModalProps> = ({
         style={styles.overlay}
       >
         <View style={styles.modal}>
-          <SheetHeader title={displayClientName(client.name || '')} onClose={requestClose} closeDisabled={saving}>
+          <SheetHeader
+            title={displayClientName(client.name || '')}
+            subtitle={t('debtModal.title')}
+            onClose={requestClose}
+            closeDisabled={saving}
+          >
             {total > 0 && (
               <Text style={styles.totalText}>
                 {t('total')}: {formatMoney(total)}

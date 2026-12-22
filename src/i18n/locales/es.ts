@@ -148,6 +148,7 @@ export default {
     showResults_other: 'Ver {{count}} paradas',
     loadingClients: 'Cargando clientes...',
     selectTime: 'Seleccionar hora',
+    alarmHint: 'Te avisa ese día que toca visitar a {{name}}.',
     tapToUndo: 'Toca para deshacer',
     client: 'Cliente',
     note: 'Nota',
@@ -193,8 +194,8 @@ export default {
     exactAlarmPermissionTitle: 'Permite alarmas exactas',
     exactAlarmPermissionMsg: 'Android necesita un permiso adicional para que la alarma suene a la hora elegida. Activa "Alarmas y recordatorios" y vuelve a intentarlo.',
     openAlarmSettings: 'Abrir ajustes',
-    addTransfer: '¿Agregar transferencia?',
-    addTransferMsg: 'Confirmar transferencia pendiente de {{name}}',
+    addTransfer: '¿Anotar transferencia?',
+    addTransferMsg: 'Quedará en Transferencias para que revises si llegó el pago de {{name}}.',
     transferSaveError: 'No se pudo guardar la transferencia. Inténtalo de nuevo.',
     limitReached: 'Límite alcanzado',
     limitMessage: 'Alcanzaste el límite de {{limit}} clientes del plan gratuito. Pásate a Premium para tener clientes ilimitados.',
@@ -633,6 +634,7 @@ export default {
     addDebt: 'Añadir deuda',
     manageDebt: 'Gestionar deuda',
     manageTransfer: 'Gestionar transferencia',
+    addTransfer: 'Anotar transferencia',
     manageAlarm: 'Gestionar recordatorio',
     manageFamily: 'Gestionar familiares',
     editClient: 'Editar cliente',
@@ -887,6 +889,7 @@ export default {
 
   // Debt Modal
   debtModal: {
+    title: 'Deuda y saldo',
     confirmPayment: 'Confirmar pago',
     paidConfirm: '¿{{name}} pagó {{amount}}?',
     paid: 'Pagada',
@@ -1019,7 +1022,7 @@ export default {
     noteLabel: 'Nota',
     notePlaceholder: 'Escribe tu nota aquí...',
     frequencyLabel: 'Frecuencia',
-    dateLabel: 'Fecha de entrega',
+    dateLabel: 'Fecha',
     startDateLabel: 'Comienza el',
     selectDate: 'Seleccionar fecha',
     tapToChange: 'Toca para cambiar fecha',

@@ -364,11 +364,14 @@ const ProfilesModal: React.FC<ProfilesModalProps> = ({ visible, onClose, mode = 
             )}
           </ScrollView>
 
-          <View style={styles.footer}>
-            <TouchableOpacity style={styles.doneBtn} onPress={handleRequestClose} disabled={!!savingAction}>
-              <Text style={styles.doneBtnText}>{t('done')}</Text>
-            </TouchableOpacity>
-          </View>
+          {/* Al cambiar de reparto alcanza con tocar uno o cerrar. */}
+          {mode !== 'quick' && (
+            <View style={styles.footer}>
+              <TouchableOpacity style={styles.doneBtn} onPress={handleRequestClose} disabled={!!savingAction}>
+                <Text style={styles.doneBtnText}>{t('done')}</Text>
+              </TouchableOpacity>
+            </View>
+          )}
 
           {/* Panel de compartir (overlay embebido, no un segundo modal) */}
           {shareProfile && (

@@ -309,12 +309,14 @@ const ClientCard: React.FC<ClientCardProps> = ({
                 style={styles.menuItem}
                 onPress={() => runMenuAction(onTransfer)}
                 accessibilityRole="button"
-                accessibilityLabel={t('clientCard.manageTransfer')}
+                accessibilityLabel={hasPendingTransfer ? t('clientCard.manageTransfer') : t('clientCard.addTransfer')}
               >
                 <View style={[styles.menuItemIcon, hasPendingTransfer && styles.menuItemIconSuccess]}>
                   <Ionicons name="swap-horizontal-outline" size={s(20)} color={hasPendingTransfer ? colors.successText : colors.textSecondary} />
                 </View>
-                <Text style={styles.menuItemText}>{t('clientCard.manageTransfer')}</Text>
+                <Text style={styles.menuItemText}>
+                  {hasPendingTransfer ? t('clientCard.manageTransfer') : t('clientCard.addTransfer')}
+                </Text>
                 <Ionicons name="chevron-forward" size={s(18)} color={colors.textHint} />
               </TouchableOpacity>
             )}

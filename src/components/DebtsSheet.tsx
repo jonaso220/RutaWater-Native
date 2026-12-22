@@ -548,9 +548,10 @@ const DebtsSheet: React.FC<DebtsSheetProps> = ({
                       </View>
                     )}
                   </View>
-                  <Text style={styles.debtAmount}>
-                    {formatMoney(debt.amount)}
-                  </Text>
+                  {/* Con una sola deuda, el monto ya está arriba a la derecha. */}
+                  {item.debts.length > 1 && (
+                    <Text style={styles.debtAmount}>{formatMoney(debt.amount)}</Text>
+                  )}
                 </View>
                 <View style={styles.debtActions}>
                   <TouchableOpacity

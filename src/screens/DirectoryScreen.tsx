@@ -316,7 +316,7 @@ const DirectoryScreen = () => {
 
   const getDetailsActions = (client: Client): ClientDetailsAction[] => {
     const debtTotal = getClientDebtTotal(client.id);
-    const hasFamily = Object.keys(client.relationships || {}).length > 0;
+    const familyCount = Object.keys(client.relationships || {}).length;
     const actions: ClientDetailsAction[] = [];
     if (client.phone) {
       actions.push(
@@ -343,8 +343,8 @@ const DirectoryScreen = () => {
       },
       {
         key: 'family',
-        icon: hasFamily ? 'people' : 'people-outline',
-        label: t('directory.actions.family'),
+        icon: familyCount > 0 ? 'people' : 'people-outline',
+        label: familyCount > 0 ? `${t('directory.actions.family')} · ${familyCount}` : t('directory.actions.family'),
         onPress: () => leaveDetails(() => setRelationshipClient(client)),
       },
     );
@@ -355,6 +355,7 @@ const DirectoryScreen = () => {
     client.isInactive ? t('directory.inactiveBadge') : '',
     t('freq.' + client.freq, { defaultValue: client.freq || '' }),
     (client.visitDays || []).map((d) => getDayLabel(d)).join(', '),
+    getClientCreditTotal(client.id) > 0 ? t('credit.badge', { amount: formatMoney(getClientCreditTotal(client.id)) }) : '',
   ].filter(Boolean).join(' · ');
 
   const currentDetails = detailsClient

@@ -148,7 +148,9 @@ const DirectoryClientCard = ({
             <Text style={styles.clientAddress} numberOfLines={1}>{item.address}</Text>
           ) : null}
         </View>
-        {debtTotal > 0 ? (
+        {/* Un cliente puede deber y tener saldo a favor a la vez. */}
+        <View style={styles.balances}>
+        {debtTotal > 0 && (
           <TouchableOpacity
             onPress={() => onDebt(item)}
             style={[styles.balance, styles.balanceDebt]}
@@ -160,7 +162,8 @@ const DirectoryClientCard = ({
               {t('directory.owes', { amount: formatMoney(debtTotal) })}
             </Text>
           </TouchableOpacity>
-        ) : creditTotal > 0 ? (
+        )}
+        {creditTotal > 0 && (
           <TouchableOpacity
             onPress={() => onDebt(item)}
             style={[styles.balance, styles.balanceCredit]}
@@ -172,7 +175,8 @@ const DirectoryClientCard = ({
               {t('credit.badge', { amount: formatMoney(creditTotal) })}
             </Text>
           </TouchableOpacity>
-        ) : null}
+        )}
+        </View>
       </View>
 
       <View style={styles.footerRow}>
@@ -269,6 +273,10 @@ const getStyles = (colors: ThemeColors, scale: number = 1) => {
   clientAddress: {
     fontSize: s(14),
     color: colors.textMuted,
+  },
+  balances: {
+    alignItems: 'flex-end',
+    gap: s(6),
   },
   balance: {
     borderRadius: s(12),

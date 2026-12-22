@@ -23,6 +23,7 @@ import { ThemeColors } from '../theme/colors';
 import { useTranslation } from 'react-i18next';
 import { getModalWidth } from '../utils/helpers';
 import { useLayout } from '../hooks/useLayout';
+import { useRevealFocusedInput } from '../hooks/useRevealFocusedInput';
 import { FREE_CLIENT_LIMIT } from '../constants/subscription';
 import { isClientLimitError } from '../services/clientCreation';
 import ClientBillingInfoEditor from './ClientBillingInfoEditor';
@@ -88,6 +89,7 @@ const AddClientModal: React.FC<AddClientModalProps> = ({
   const [showMoreDetails, setShowMoreDetails] = useState(false);
   const scrollRef = useRef<ScrollView>(null);
   const scrollToMoreRef = useRef(false);
+  const { onScroll, onFocus } = useRevealFocusedInput(scrollRef, visible);
   const catalogProducts = useProducts();
 
   const isDirectoryMode = !day;
@@ -110,8 +112,21 @@ const AddClientModal: React.FC<AddClientModalProps> = ({
 
   const handleClose = () => {
     if (savingRef.current) return;
-    resetForm();
-    onClose();
+    const leave = () => {
+      resetForm();
+      onClose();
+    };
+    const hasDraft = [name, address, phone, mapsLink, notes, billing.rut, billing.businessName, billing.email]
+      .some((value) => !!value?.trim())
+      || Object.values(products).some((quantity) => quantity > 0);
+    if (!hasDraft) {
+      leave();
+      return;
+    }
+    Alert.alert(t('editModal.discardTitle'), t('addModal.discardMsg'), [
+      { text: t('editModal.keepEditing'), style: 'cancel' },
+      { text: t('editModal.discard'), style: 'destructive', onPress: leave },
+    ]);
   };
 
   const adjustQty = (productId: string, delta: number) => {
@@ -188,6 +203,8 @@ const AddClientModal: React.FC<AddClientModalProps> = ({
             contentContainerStyle={styles.bodyContent}
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
+            onScroll={onScroll}
+            scrollEventThrottle={16}
             onContentSizeChange={() => {
               // Al desplegar "Más datos", mostrar los campos que aparecieron abajo.
               if (scrollToMoreRef.current) {
@@ -321,6 +338,7 @@ const AddClientModal: React.FC<AddClientModalProps> = ({
                 value={notes}
                 onChangeText={setNotes}
                 placeholder={t('addModal.notesPlaceholder')}
+                onFocus={onFocus}
                 multiline
               />
             </View>
@@ -379,7 +397,7 @@ const AddClientModal: React.FC<AddClientModalProps> = ({
               onPress={handleSave}
               disabled={saving}
             >
-              <Text style={styles.saveBtnText}>
+              <Text style={styles.saveBtnText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
                 {saving
                   ? t('addModal.saving')
                   : destination === 'directory'
@@ -510,6 +528,7 @@ const getStyles = (colors: ThemeColors, isTablet: boolean, modalWidth?: number, 
   saveBtn: {
     backgroundColor: colors.primary,
     paddingVertical: s(14),
+    paddingHorizontal: s(12),
     borderRadius: s(12),
     alignItems: 'center',
   },

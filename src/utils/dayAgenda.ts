@@ -15,13 +15,13 @@ const dateAtNoon = (dateKey: string): Date => new Date(`${dateKey}T12:00:00`);
 const customerKey = (client: Client): string => client.customerId || client.id;
 
 /**
- * Si el cliente tiene visita agendada en `dateKey` (aaaa-mm-dd): un pedido de
- * una vez con esa fecha, o un cliente con frecuencia al que esa fecha le cae
- * en su ciclo (próxima visita + N ciclos). Lo atrasado cuenta para hoy, igual
- * que en Inicio: es la misma lista que muestra la agenda de ese día.
+ * Si la ficha (cliente o nota) cae en `dateKey` (aaaa-mm-dd): un pedido de una
+ * vez con esa fecha, o una frecuencia a la que esa fecha le toca en su ciclo
+ * (próxima visita + N ciclos). Lo atrasado cuenta para hoy, igual que en
+ * Inicio: es la misma lista que muestra la agenda de ese día.
  */
-export const isClientDueOn = (client: Client, dateKey: string): boolean => {
-  if (client.isNote || client.isCompleted || client.freq === 'on_demand') return false;
+export const isScheduledOn = (client: Client, dateKey: string): boolean => {
+  if (client.isCompleted || client.freq === 'on_demand') return false;
   const day = weekdayOfDateKey(dateKey);
   if (!day) return false;
   const isToday = dateKey === toLocalDateString(new Date());
@@ -43,6 +43,10 @@ export const isClientDueOn = (client: Client, dateKey: string): boolean => {
   const days = Math.round((dateAtNoon(dateKey).getTime() - dateAtNoon(nextKey).getTime()) / DAY_MS);
   return days % (intervalWeeksForFreq(client.freq) * 7) === 0;
 };
+
+/** Si el cliente tiene visita agendada en `dateKey`. Las notas no son visitas. */
+export const isClientDueOn = (client: Client, dateKey: string): boolean =>
+  !client.isNote && isScheduledOn(client, dateKey);
 
 /** De una lista ya ordenada (la del día de semana), los que tocan en la fecha. */
 export const clientsDueOn = (dayClients: Client[], dateKey: string): Client[] =>

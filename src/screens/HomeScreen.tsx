@@ -1076,6 +1076,12 @@ const HomeScreen = () => {
   const closeAlarmPicker = useCallback(() => setAlarmPromptClient(null), []);
   const closeProfileSwitcher = useCallback(() => setProfileSwitcherVisible(false), [setProfileSwitcherVisible]);
   const closeCalendar = useCallback(() => setShowCalendar(false), []);
+  // iOS no presenta un modal mientras otro se está cerrando.
+  const editFromCalendar = useCallback((client: Client) => {
+    setShowCalendar(false);
+    if (Platform.OS === 'ios') setTimeout(() => setEditingClient(client), 350);
+    else setEditingClient(client);
+  }, []);
   const closeMore = useCallback(() => setShowMore(false), []);
   // iOS no presenta un modal mientras otro se está cerrando.
   const leaveMore = (open: () => void) => {
@@ -1947,10 +1953,11 @@ const HomeScreen = () => {
         fontScale={fontScale}
       />
 
-      {/* Calendario (solo vista del mes) */}
+      {/* Calendario: visitas, notas y cobros de cada día */}
       <CalendarModal
         visible={showCalendar}
         onClose={closeCalendar}
+        onEditClient={editFromCalendar}
       />
     </View>
   );

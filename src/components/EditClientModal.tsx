@@ -31,6 +31,7 @@ import { ThemeColors } from '../theme/colors';
 import { useTranslation } from 'react-i18next';
 import { getModalWidth, getNextVisitDate, alarmScheduleFields } from '../utils/helpers';
 import { useLayout } from '../hooks/useLayout';
+import { useRevealFocusedInput } from '../hooks/useRevealFocusedInput';
 import {
   cancelClientAlarm,
   ClientAlarmSnapshot,
@@ -147,6 +148,8 @@ const EditClientModal: React.FC<EditClientModalProps> = ({
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
+  const scrollRef = useRef<ScrollView>(null);
+  const { onScroll, onFocus } = useRevealFocusedInput(scrollRef, visible);
   const [deleting, setDeleting] = useState(false);
   const [infoModalVisible, setInfoModalVisible] = useState(false);
   const [freqModalVisible, setFreqModalVisible] = useState(false);
@@ -778,7 +781,11 @@ const EditClientModal: React.FC<EditClientModalProps> = ({
             </TouchableOpacity>
           </View>
 
-          <ScrollView style={styles.body} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={Platform.OS === 'android' ? { paddingBottom: 60 } : undefined}>
+          <ScrollView style={styles.body} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={Platform.OS === 'android' ? { paddingBottom: 60 } : undefined}
+            ref={scrollRef}
+            onScroll={onScroll}
+            scrollEventThrottle={16}
+          >
             {!showClientInfo && (
               <TouchableOpacity
                 style={styles.linkBtn}
@@ -1041,6 +1048,7 @@ const EditClientModal: React.FC<EditClientModalProps> = ({
                     style={{ flex: 1, fontSize: 16, color: colors.textPrimary, padding: 0, textAlignVertical: 'top', minHeight: 70 }}
                     value={notes}
                     onChangeText={setNotes}
+                    onFocus={onFocus}
                     placeholder={t('editModal.notesPlaceholder')}
                     placeholderTextColor={colors.textHint}
                     multiline

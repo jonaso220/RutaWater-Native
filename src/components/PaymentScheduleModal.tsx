@@ -452,6 +452,8 @@ const getStyles = (colors: ThemeColors, isTablet: boolean, modalWidth?: number, 
     borderColor: colors.cardBorder,
     borderRadius: s(12),
     padding: s(12),
+    // El interruptor de iOS 26 es más ancho que el lugar que le reserva React Native.
+    paddingRight: s(20),
   },
   remindIcon: {
     width: s(34),

@@ -175,68 +175,68 @@ const AgendaRow = React.memo<AgendaRowProps>(({ item, weekday, products, styles,
     }).join('  ·  ');
   };
 
-    if (item.type === 'title') return <Text style={styles.sectionTitle}>{item.label}</Text>;
-    if (item.type === 'note') {
-      const text = item.client.notes || '';
-      return (
-        <View style={styles.noteBlock}>
-          <TouchableOpacity
-            style={styles.noteRow}
-            onPress={() => onEdit(item.client, weekday)}
-            accessibilityRole="button"
-            accessibilityLabel={`${t('clientCard.editNote')}: ${text}`}
-          >
-            <Ionicons name="document-text-outline" size={s(20)} color={colors.warningDark} />
-            <Text style={styles.noteText}>{text}</Text>
-            <Ionicons name="chevron-forward" size={s(18)} color={colors.textHint} />
-          </TouchableOpacity>
-          <NoteLinkChips text={text} scale={fontScale} />
-        </View>
-      );
-    }
-    if (item.type === 'payment') {
-      const { client, total, schedule, state } = item.payment;
-      const name = displayClientName((client.name || '').trim());
-      return (
+  if (item.type === 'title') return <Text style={styles.sectionTitle}>{item.label}</Text>;
+  if (item.type === 'note') {
+    const text = item.client.notes || '';
+    return (
+      <View style={styles.noteBlock}>
         <TouchableOpacity
-          style={styles.row}
-          onPress={() => onOpen(client)}
+          style={styles.noteRow}
+          onPress={() => onEdit(item.client, weekday)}
           accessibilityRole="button"
-          accessibilityLabel={`${t('calendar.openClient', { name })}, ${formatMoney(total)}`}
+          accessibilityLabel={`${t('clientCard.editNote')}: ${text}`}
         >
-          <View style={styles.rowCopy}>
-            <Text style={styles.rowName} numberOfLines={1}>{name}</Text>
-            <Text style={[styles.rowDetail, state.status === 'overdue' && styles.overdueText]} numberOfLines={1}>
-              {state.status === 'overdue'
-                ? t('paymentSchedule.statusOverdue', { count: state.days })
-                : paymentScheduleLabel(t, schedule)}
-            </Text>
-          </View>
-          <Text style={styles.amount}>{formatMoney(total)}</Text>
+          <Ionicons name="document-text-outline" size={s(20)} color={colors.warningDark} />
+          <Text style={styles.noteText}>{text}</Text>
           <Ionicons name="chevron-forward" size={s(18)} color={colors.textHint} />
         </TouchableOpacity>
-      );
-    }
-    const name = displayClientName((item.client.name || '').trim());
-    const address = clientAtDayLocation(item.client, weekday).address || '';
-    const line = productsLine(item.client);
+        <NoteLinkChips text={text} scale={fontScale} />
+      </View>
+    );
+  }
+  if (item.type === 'payment') {
+    const { client, total, schedule, state } = item.payment;
+    const name = displayClientName((client.name || '').trim());
     return (
       <TouchableOpacity
         style={styles.row}
-        onPress={() => onOpen(item.client)}
+        onPress={() => onOpen(client)}
         accessibilityRole="button"
-        accessibilityLabel={[t('calendar.openClient', { name }), address, line].filter(Boolean).join(', ')}
+        accessibilityLabel={`${t('calendar.openClient', { name })}, ${formatMoney(total)}`}
       >
-        <Text style={styles.position}>{item.position}</Text>
         <View style={styles.rowCopy}>
           <Text style={styles.rowName} numberOfLines={1}>{name}</Text>
-          {!!address && <Text style={styles.rowDetail} numberOfLines={1}>{address}</Text>}
-          {!!line && <Text style={styles.rowProducts} numberOfLines={2}>{line}</Text>}
+          <Text style={[styles.rowDetail, state.status === 'overdue' && styles.overdueText]} numberOfLines={1}>
+            {state.status === 'overdue'
+              ? t('paymentSchedule.statusOverdue', { count: state.days })
+              : paymentScheduleLabel(t, schedule)}
+          </Text>
         </View>
-        {item.client.freq === 'once' && <Text style={styles.onceLabel}>{t('freq.once')}</Text>}
+        <Text style={styles.amount}>{formatMoney(total)}</Text>
         <Ionicons name="chevron-forward" size={s(18)} color={colors.textHint} />
       </TouchableOpacity>
     );
+  }
+  const name = displayClientName((item.client.name || '').trim());
+  const address = clientAtDayLocation(item.client, weekday).address || '';
+  const line = productsLine(item.client);
+  return (
+    <TouchableOpacity
+      style={styles.row}
+      onPress={() => onOpen(item.client)}
+      accessibilityRole="button"
+      accessibilityLabel={[t('calendar.openClient', { name }), address, line].filter(Boolean).join(', ')}
+    >
+      <Text style={styles.position}>{item.position}</Text>
+      <View style={styles.rowCopy}>
+        <Text style={styles.rowName} numberOfLines={1}>{name}</Text>
+        {!!address && <Text style={styles.rowDetail} numberOfLines={1}>{address}</Text>}
+        {!!line && <Text style={styles.rowProducts} numberOfLines={2}>{line}</Text>}
+      </View>
+      {item.client.freq === 'once' && <Text style={styles.onceLabel}>{t('freq.once')}</Text>}
+      <Ionicons name="chevron-forward" size={s(18)} color={colors.textHint} />
+    </TouchableOpacity>
+  );
 });
 
 /**

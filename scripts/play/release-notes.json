@@ -1,6 +1,6 @@
 [
   {
     "language": "es-419",
-    "text": "Los enlaces que escribís en las notas ahora se abren al tocarlos y se copian si los mantenés apretados. En la tarjeta de cada cliente, cada enlace aparece además como un botón debajo de la nota, aunque la nota sea larga. Funcionan aunque estén pegados sin «https» (por ejemplo, los de Google Maps o los que empiezan con «www»)."
+    "text": "Ahora podés compartir los datos de un cliente directamente desde el Directorio, sin agendarlo antes: nombre, dirección, ubicación, RUT, razón social, email y teléfonos. Tocá «Compartir datos» en su tarjeta."
   }
 ]

@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { KeyboardAvoidingView, Platform, StyleProp, View, ViewStyle } from 'react-native';
+import { KeyboardAvoidingView, Platform, StatusBar, StyleProp, View, ViewStyle } from 'react-native';
 
 interface Props {
   style: StyleProp<ViewStyle>;
@@ -24,7 +24,11 @@ const SheetKeyboardView: React.FC<Props> = ({ style, children }) => {
       ref={viewRef}
       style={{ flex: 1 }}
       onLayout={() => {
-        viewRef.current?.measureInWindow((_x, y) => setOffset(Math.max(0, y || 0)));
+        viewRef.current?.measureInWindow((_x, y) => {
+          // measureInWindow cuenta desde abajo de la barra de estado; la
+          // posición del teclado, desde el borde de la pantalla.
+          setOffset(Math.max(0, y || 0) + (StatusBar.currentHeight || 0));
+        });
       }}
     >
       <KeyboardAvoidingView behavior="height" keyboardVerticalOffset={offset} style={style}>

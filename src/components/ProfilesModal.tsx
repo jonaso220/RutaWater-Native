@@ -478,11 +478,6 @@ const ProfilesSheet: React.FC<SheetProps> = ({ onClose, mode, startOnInvite, bac
           ref={scrollRef}
           contentContainerStyle={styles.body}
           keyboardShouldPersistTaps="handled"
-          // Android solo deja a la vista el campo: el botón de abajo quedaba
-          // cortado por el teclado.
-          onLayout={Platform.OS === 'android' && view.name === 'create'
-            ? () => scrollRef.current?.scrollToEnd({ animated: false })
-            : undefined}
         >
           {view.name === 'list' && (
             <>

@@ -12,7 +12,9 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import ModalOverlay from './ModalOverlay';
-import { ProductLabel } from './ProductIcon';
+import ProductQuantityRow from './ProductQuantityRow';
+import CollapsibleSection from './CollapsibleSection';
+import SettingsRow from './SettingsRow';
 import ClientInfoEditModal from './ClientInfoEditModal';
 import FrequencyEditModal from './FrequencyEditModal';
 import ClientAddressesEditor from './ClientAddressesEditor';
@@ -21,14 +23,16 @@ import ClientBillingInfoEditor from './ClientBillingInfoEditor';
 import DateTimePicker, { DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import auth from '@react-native-firebase/auth';
 import { Client, ClientAddress, ClientPhone } from '../types';
-import { useProducts } from '../stores/productCatalogStore';
+import { useAllProducts, useProducts } from '../stores/productCatalogStore';
 import { ALL_DAYS, FREQUENCIES, Frequency, getDayLabel, getFreqLabel } from '../constants/products';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import { useTheme } from '../theme/ThemeContext';
 import { ThemeColors } from '../theme/colors';
 import { useTranslation } from 'react-i18next';
 import { getModalWidth, getNextVisitDate, alarmScheduleFields } from '../utils/helpers';
+import { dateLocale, formatLongDate } from '../utils/format';
 import { useLayout } from '../hooks/useLayout';
+import { useRevealFocusedInput } from '../hooks/useRevealFocusedInput';
 import {
   cancelClientAlarm,
   ClientAlarmSnapshot,
@@ -87,6 +91,8 @@ interface EditClientModalProps {
   hideOrderDetails?: boolean;
 }
 
+type EditSection = 'contact' | 'visits' | 'products' | 'notes' | 'billing';
+
 const PERIODIC_FREQUENCIES: Frequency[] = ['weekly', 'biweekly', 'triweekly', 'monthly'];
 
 // Días de visita que la ficha tiene hoy (los anteriores a visitDays guardan uno solo).
@@ -143,10 +149,26 @@ const EditClientModal: React.FC<EditClientModalProps> = ({
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
+  const scrollRef = useRef<ScrollView>(null);
+  const { onScroll, onFocus } = useRevealFocusedInput(scrollRef, visible);
   const [deleting, setDeleting] = useState(false);
   const [infoModalVisible, setInfoModalVisible] = useState(false);
   const [freqModalVisible, setFreqModalVisible] = useState(false);
+  // Contacto arranca abierto; el resto muestra un resumen hasta que se lo toca.
+  const [openSections, setOpenSections] = useState<EditSection[]>(['contact']);
+  // Cómo quedó el formulario recién cargado, para saber si hay cambios sin guardar.
+  const [loadedVersion, setLoadedVersion] = useState(0);
+  const loadedDraftRef = useRef('');
+  const draft = JSON.stringify([
+    name, address, phones, mapsLink, addresses, billing, products, notes, freq, startDate, visitDays, dayAddresses,
+  ]);
   const catalogProducts = useProducts();
+  const allProducts = useAllProducts();
+  // Un producto oculto del catálogo se sigue pudiendo corregir si el cliente lo tiene.
+  const editableProducts = allProducts.filter((product) => (
+    catalogProducts.some((visibleProduct) => visibleProduct.id === product.id)
+    || (parseInt(String(client?.products?.[product.id] || 0), 10) || 0) > 0
+  ));
 
   useEffect(() => {
     if (client) {
@@ -205,15 +227,23 @@ const EditClientModal: React.FC<EditClientModalProps> = ({
       initialPickerDate.setHours(12, 0, 0, 0);
       setPickerDate(initialPickerDate);
       setShowDatePicker(false);
+      setOpenSections(['contact']);
       setInfoModalVisible(false);
       setFreqModalVisible(false);
+      setLoadedVersion((version) => version + 1);
     }
   }, [client?.id, scheduledDay]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    loadedDraftRef.current = draft;
+  }, [loadedVersion]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Reset sub-modal state when the parent modal is hidden, so reopening
   // with the same client doesn't flash a stale sub-modal.
   useEffect(() => {
     if (!visible) {
+      setOpenSections(['contact']);
+      setShowDatePicker(false);
       setInfoModalVisible(false);
       setFreqModalVisible(false);
     }
@@ -231,6 +261,22 @@ const EditClientModal: React.FC<EditClientModalProps> = ({
   const onceDay = freq === 'once' ? weekdayOfDateKey(startDate || client.specificDate) : '';
   const addressDays = editsDays ? visitDays : (showClientInfo && onceDay ? [onceDay] : []);
   const asksDayAddress = savedAddresses.length > 1 && addressDays.length > 0;
+
+  const toggleSection = (section: EditSection) => {
+    setOpenSections((current) => (current.includes(section)
+      ? current.filter((entry) => entry !== section)
+      : [...current, section]));
+  };
+  // Un error en una sección cerrada la abre, para que se vea qué corregir.
+  const revealSection = (section: EditSection) => {
+    setOpenSections((current) => (current.includes(section) ? current : [...current, section]));
+  };
+
+  const chooseFrequency = (key: Frequency) => {
+    setFreq(key);
+    // «Una vez» no se puede guardar sin fecha: mostrar el calendario de entrada.
+    if (Platform.OS === 'ios' && key === 'once' && !startDate) setShowDatePicker(true);
+  };
 
   const toggleVisitDay = (day: string) => {
     daysBeforeDateRef.current = null;
@@ -267,35 +313,30 @@ const EditClientModal: React.FC<EditClientModalProps> = ({
     }
   };
 
-  const formatDisplayDate = (dateStr: string): string => {
-    if (!dateStr) return '';
-    const d = new Date(dateStr + 'T12:00:00');
-    if (isNaN(d.getTime())) return dateStr;
-    const dayNames = t('dayNames', { returnObjects: true }) as string[];
-    const monthNames = t('monthNames', { returnObjects: true }) as string[];
-    return `${dayNames[d.getDay()]} ${d.getDate()} de ${monthNames[d.getMonth()]}`;
-  };
-
   const handleSave = async () => {
     if (savingRef.current) return;
     // Allow saving if client has visitDay OR visitDays OR user selected a new date
     const hasDay = (client.visitDays && client.visitDays.length > 0) || (client.visitDay && client.visitDay !== 'Sin Asignar');
     const hasNewDate = needsDate && startDate;
     if (editsDays && visitDays.length === 0) {
+      revealSection('visits');
       Alert.alert(t('error'), t('editModal.errorPickDay'));
       return;
     }
     if (freq !== 'once' && freq !== 'on_demand' && !hasDay && !hasNewDate && !editsDays) {
+      revealSection('visits');
       Alert.alert(t('error'), t('editModal.errorNoDays'));
       return;
     }
     // «Una vez» sin fecha quedaba guardado sin día ni fecha: no aparecía en
     // ninguna lista y no avisaba.
     if (freq === 'once' && !startDate && !client.specificDate) {
+      revealSection('visits');
       Alert.alert(t('error'), t('noteModal.dateRequired'));
       return;
     }
     if (!isValidClientEmail(billing.email)) {
+      revealSection('billing');
       Alert.alert(t('error'), t('clientBilling.invalidEmail'));
       return;
     }
@@ -671,12 +712,42 @@ const EditClientModal: React.FC<EditClientModalProps> = ({
     }
   };
 
+  const confirmToggleInactive = () => {
+    if (client.isInactive) {
+      handleToggleInactive();
+      return;
+    }
+    Alert.alert(t('editModal.inactiveTitle'), t('editModal.inactiveMsg'), [
+      { text: t('cancel'), style: 'cancel' },
+      { text: t('editModal.inactiveConfirm'), style: 'destructive', onPress: handleToggleInactive },
+    ]);
+  };
+
+  const visitsSummary = [
+    getFreqLabel(freq),
+    editsDays ? visitDays.map((day) => getDayLabel(day).slice(0, 3)).join(', ') : '',
+    needsDate && startDate ? formatLongDate(startDate) : '',
+  ].filter(Boolean).join(' · ');
+  const productsSummary = editableProducts
+    .filter((p) => (products[p.id] || 0) > 0)
+    .map((p) => `${products[p.id]} × ${p.label}`)
+    .join(', ') || t('editModal.noProducts');
+  const billingSummary = [billing.rut, billing.businessName, billing.email]
+    .filter(Boolean).join(' · ') || t('clientBilling.noRut');
+
   // The draft belongs to this modal. Back/close must not discard it while a
   // Firestore write is unresolved; successful actions close explicitly after
   // their awaited write finishes.
   const handleRequestClose = () => {
     if (savingRef.current || deleting) return;
-    onClose();
+    if (draft === loadedDraftRef.current) {
+      onClose();
+      return;
+    }
+    Alert.alert(t('editModal.discardTitle'), t('editModal.discardMsg'), [
+      { text: t('editModal.keepEditing'), style: 'cancel' },
+      { text: t('editModal.discard'), style: 'destructive', onPress: onClose },
+    ]);
   };
 
   return (
@@ -691,12 +762,22 @@ const EditClientModal: React.FC<EditClientModalProps> = ({
             <Text style={styles.headerTitle}>
               {showClientInfo ? t('editModal.editClient') : (client.name || '').toUpperCase()}
             </Text>
-            <TouchableOpacity onPress={handleRequestClose} style={styles.closeBtn}>
-              <Text style={styles.closeBtnText}>✕</Text>
+            <TouchableOpacity
+              onPress={handleRequestClose}
+              style={styles.closeBtn}
+              hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+              accessibilityRole="button"
+              accessibilityLabel={t('close')}
+            >
+              <Ionicons name="close" size={Math.round(20 * fontScale)} color={colors.textMuted} />
             </TouchableOpacity>
           </View>
 
-          <ScrollView style={styles.body} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={Platform.OS === 'android' ? { paddingBottom: 60 } : undefined}>
+          <ScrollView style={styles.body} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={Platform.OS === 'android' ? { paddingBottom: 60 } : undefined}
+            ref={scrollRef}
+            onScroll={onScroll}
+            scrollEventThrottle={16}
+          >
             {!showClientInfo && (
               <TouchableOpacity
                 style={styles.linkBtn}
@@ -708,109 +789,62 @@ const EditClientModal: React.FC<EditClientModalProps> = ({
               </TouchableOpacity>
             )}
             {showClientInfo && (
-              <>
-                <Text style={styles.sectionTitle}>{t('editModal.clientData')}</Text>
-                <View style={[styles.fieldInput, { flexDirection: 'row', alignItems: 'center' }]}>
+              <CollapsibleSection
+                icon="person-outline"
+                title={t('editModal.clientData')}
+                summary={[name, getPrimaryClientPhone(sanitizeClientPhones(phones))?.number].filter(Boolean).join(' · ')}
+                open={openSections.includes('contact')}
+                onToggle={() => toggleSection('contact')}
+              >
+                <Text style={styles.fieldLabel}>{t('editModal.namePlaceholder')}</Text>
+                <View style={styles.nameRow}>
                   <TextInput
-                    style={{ flex: 1, fontSize: 16, color: colors.textPrimary, padding: 0 }}
+                    style={styles.nameInput}
                     value={name}
                     onChangeText={setName}
                     placeholder={t('editModal.namePlaceholder')}
                     placeholderTextColor={colors.textHint}
+                    accessibilityLabel={t('editModal.namePlaceholder')}
                   />
                   {name.length > 0 && (
-                    <TouchableOpacity onPress={() => setName('')} style={{ padding: 10 }}>
-                      <Text style={{ fontSize: 16, color: colors.textHint }}>✕</Text>
-                    </TouchableOpacity>
-                  )}
-                </View>
-                <Text style={[styles.sectionTitle, { marginTop: 20 }]}>
-                  {t('clientPhones.title')}
-                </Text>
-                <ClientPhonesEditor phones={phones} onChange={setPhones} />
-                <Text style={[styles.sectionTitle, { marginTop: 20 }]}>
-                  {t('clientAddresses.title')}
-                </Text>
-                <ClientAddressesEditor addresses={addresses} onChange={setAddresses} />
-                <Text style={[styles.sectionTitle, { marginTop: 20 }]}>
-                  {t('clientBilling.title')}
-                </Text>
-                <ClientBillingInfoEditor value={billing} onChange={setBilling} />
-              </>
-            )}
-
-            {!hideOrderDetails && (
-              <>
-                {/* Products */}
-                <Text style={[styles.sectionTitle, { marginTop: 20 }]}>{t('editModal.products')}</Text>
-                {hasSeparateDays(client) && (
-                  <Text style={styles.dayAddressText}>{t('editModal.productsAllDaysHint')}</Text>
-                )}
-                {catalogProducts.map((p) => (
-                  <View key={p.id} style={styles.productRow}>
-                    <ProductLabel
-                      value={p.emoji}
-                      label={p.label}
-                      size={Math.round(18 * fontScale)}
-                      style={styles.productLabel}
-                    />
-                    <View style={styles.qtyControls}>
-                      <TouchableOpacity
-                        onPress={() => adjustQty(p.id, -1)}
-                        style={styles.qtyBtn}
-                      >
-                        <Text style={styles.qtyBtnText}>-</Text>
-                      </TouchableOpacity>
-                      <Text style={styles.qtyValue}>{products[p.id] || 0}</Text>
-                      <TouchableOpacity
-                        onPress={() => adjustQty(p.id, 1)}
-                        style={[styles.qtyBtn, styles.qtyBtnPlus]}
-                      >
-                        <Text style={[styles.qtyBtnText, styles.qtyBtnPlusText]}>+</Text>
-                      </TouchableOpacity>
-                    </View>
-                  </View>
-                ))}
-
-                {/* Notes */}
-                <Text style={[styles.sectionTitle, { marginTop: 20 }]}>{t('editModal.notes')}</Text>
-                <View style={[styles.notesInput, { position: 'relative' }]}>
-                  <TextInput
-                    style={{ flex: 1, fontSize: 16, color: colors.textPrimary, padding: 0, textAlignVertical: 'top', minHeight: 70 }}
-                    value={notes}
-                    onChangeText={setNotes}
-                    placeholder={t('editModal.notesPlaceholder')}
-                    placeholderTextColor={colors.textHint}
-                    multiline
-                    numberOfLines={3}
-                  />
-                  {notes.length > 0 && (
                     <TouchableOpacity
-                      onPress={() => setNotes('')}
-                      style={{ position: 'absolute', top: 4, right: 4, padding: 10 }}
+                      onPress={() => setName('')}
+                      style={styles.clearBtn}
+                      accessibilityRole="button"
+                      accessibilityLabel={t('editModal.clearName')}
                     >
-                      <Text style={{ fontSize: 16, color: colors.textHint }}>✕</Text>
+                      <Ionicons name="close" size={Math.round(17 * fontScale)} color={colors.textHint} />
                     </TouchableOpacity>
                   )}
                 </View>
-              </>
+                <Text style={styles.fieldLabel}>{t('clientPhones.title')}</Text>
+                <ClientPhonesEditor phones={phones} onChange={setPhones} />
+                <Text style={[styles.fieldLabel, styles.fieldLabelSpaced]}>{t('clientAddresses.title')}</Text>
+                <ClientAddressesEditor addresses={addresses} onChange={setAddresses} />
+              </CollapsibleSection>
             )}
 
             {/* Frequency: inline when editing client info, otherwise a link to sub-modal */}
             {showClientInfo ? (
-              <>
-                <Text style={[styles.sectionTitle, { marginTop: 20 }]}>
-                  {t('editModal.frequency')}
-                </Text>
+              <CollapsibleSection
+                icon="calendar-outline"
+                title={t('editModal.visits')}
+                summary={visitsSummary}
+                open={openSections.includes('visits')}
+                onToggle={() => toggleSection('visits')}
+              >
+                <Text style={styles.fieldLabel}>{t('editModal.frequency')}</Text>
                 <View style={styles.freqGrid}>
                   {FREQUENCIES.map((key) => (
                     <TouchableOpacity
                       key={key}
-                      onPress={() => setFreq(key)}
+                      onPress={() => chooseFrequency(key)}
                       style={[
                         styles.freqChip,
                         freq === key && styles.freqChipSelected,
                       ]}
+                      accessibilityRole="radio"
+                      accessibilityState={{ checked: freq === key }}
                     >
                       <Text
                         style={[
@@ -825,19 +859,19 @@ const EditClientModal: React.FC<EditClientModalProps> = ({
                 </View>
 
                 {editsDays && (
-                  <View style={{ marginTop: 20 }}>
-                    <Text style={styles.sectionTitle}>
+                  <View style={{ marginTop: 16 }}>
+                    <Text style={styles.fieldLabel}>
                       {t('scheduleModal.visitDays')}{' '}
                       <Text style={styles.sectionHintInline}>{t('scheduleModal.canSelectMultiple')}</Text>
                     </Text>
-                    <View style={styles.freqGrid}>
+                    <View style={styles.dayRow}>
                       {ALL_DAYS.map((day) => {
                         const selected = visitDays.includes(day);
                         return (
                           <TouchableOpacity
                             key={day}
                             onPress={() => toggleVisitDay(day)}
-                            style={[styles.freqChip, selected && styles.freqChipSelected]}
+                            style={[styles.freqChip, styles.dayChip, selected && styles.freqChipSelected]}
                             accessibilityRole="checkbox"
                             accessibilityState={{ checked: selected }}
                             accessibilityLabel={getDayLabel(day)}
@@ -853,8 +887,8 @@ const EditClientModal: React.FC<EditClientModalProps> = ({
                 )}
 
                 {asksDayAddress && (
-                  <View style={{ marginTop: 20 }}>
-                    <Text style={styles.sectionTitle}>{t('editModal.dayAddressTitle')}</Text>
+                  <View style={{ marginTop: 16 }}>
+                    <Text style={styles.fieldLabel}>{t('editModal.dayAddressTitle')}</Text>
                     {addressDays.map((day) => {
                       const chosen = savedAddresses.find((location) => location.id === dayAddresses[day])
                         || savedAddresses[0];
@@ -896,15 +930,24 @@ const EditClientModal: React.FC<EditClientModalProps> = ({
 
                 {needsDate && (
                   <View style={{ marginTop: 16 }}>
-                    <Text style={styles.sectionTitle}>
+                    <Text style={styles.fieldLabel}>
                       {freq === 'once' ? t('editModal.date') : t('editModal.startDate')}
                     </Text>
-                    {startDate ? (
-                      <View style={styles.selectedDateRow}>
-                        <Text style={styles.selectedDateText}>
-                          {formatDisplayDate(startDate)}
+                    <View style={styles.dateRow}>
+                      <TouchableOpacity
+                        style={styles.dateBtn}
+                        onPress={() => setShowDatePicker((shown) => !shown)}
+                        accessibilityRole="button"
+                        accessibilityState={{ expanded: showDatePicker }}
+                      >
+                        <Ionicons name="calendar-outline" size={Math.round(18 * fontScale)} color={colors.primary} />
+                        <Text style={styles.dateBtnText}>
+                          {startDate ? formatLongDate(startDate) : t('editModal.chooseDate')}
                         </Text>
+                      </TouchableOpacity>
+                      {!!startDate && (
                         <TouchableOpacity
+                          style={styles.clearDateBtn}
                           onPress={() => {
                             setStartDate('');
                             setShowDatePicker(false);
@@ -914,51 +957,39 @@ const EditClientModal: React.FC<EditClientModalProps> = ({
                               daysBeforeDateRef.current = null;
                             }
                           }}
+                          accessibilityRole="button"
                         >
                           <Text style={styles.clearDateText}>{t('editModal.clearDate')}</Text>
                         </TouchableOpacity>
-                      </View>
-                    ) : (
-                      <Text style={styles.dateHint}>
-                        {t('editModal.dateHint')}
-                      </Text>
+                      )}
+                    </View>
+                    {!startDate && freq !== 'once' && (
+                      <Text style={styles.dateHint}>{t('editModal.dateHint')}</Text>
                     )}
-                    {Platform.OS === 'ios' ? (
+                    {showDatePicker && (Platform.OS === 'ios' ? (
                       <View style={styles.datePickerWrapper}>
                         <DateTimePicker
                           value={pickerDate}
                           mode="date"
                           display="inline"
                           onChange={onDateChange}
-                          locale="es-ES"
+                          locale={dateLocale()}
                           style={styles.datePicker}
                           themeVariant={isDark ? 'dark' : 'light'}
                         />
                       </View>
                     ) : (
-                      <>
-                        <TouchableOpacity
-                          style={styles.dateBtn}
-                          onPress={() => setShowDatePicker(true)}
-                        >
-                          <Text style={styles.dateBtnText}>
-                            {startDate ? formatDisplayDate(startDate) : t('editModal.chooseDate')}
-                          </Text>
-                        </TouchableOpacity>
-                        {showDatePicker && (
-                          <DateTimePicker
-                            value={pickerDate}
-                            mode="date"
-                            display="default"
-                            onChange={onDateChange}
-                            locale="es-ES"
-                          />
-                        )}
-                      </>
-                    )}
+                      <DateTimePicker
+                        value={pickerDate}
+                        mode="date"
+                        display="default"
+                        onChange={onDateChange}
+                        locale={dateLocale()}
+                      />
+                    ))}
                   </View>
                 )}
-              </>
+              </CollapsibleSection>
             ) : (
               <TouchableOpacity
                 style={[styles.linkBtn, { marginTop: 20 }]}
@@ -967,47 +998,128 @@ const EditClientModal: React.FC<EditClientModalProps> = ({
                 <Ionicons name="calendar-outline" size={18} color={colors.primary} />
                 <Text style={styles.linkBtnText}>
                   {getFreqLabel(freq)}
-                  {needsDate && startDate ? ` · ${formatDisplayDate(startDate)}` : ''}
+                  {needsDate && startDate ? ` · ${formatLongDate(startDate)}` : ''}
                 </Text>
                 <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
               </TouchableOpacity>
             )}
+
+            {!hideOrderDetails && (
+              <>
+                <CollapsibleSection
+                  icon="cube-outline"
+                  title={t('editModal.products')}
+                  summary={productsSummary}
+                  open={openSections.includes('products')}
+                  onToggle={() => toggleSection('products')}
+                >
+                {hasSeparateDays(client) && (
+                  <Text style={styles.dayAddressText}>{t('editModal.productsAllDaysHint')}</Text>
+                )}
+                {editableProducts.map((p) => (
+                  <ProductQuantityRow
+                    key={p.id}
+                    icon={p.emoji}
+                    label={p.label}
+                    quantity={products[p.id] || 0}
+                    onAdjust={(delta) => adjustQty(p.id, delta)}
+                  />
+                ))}
+
+                </CollapsibleSection>
+
+                <CollapsibleSection
+                  icon="document-text-outline"
+                  title={t('editModal.notes')}
+                  summary={notes.trim() || t('editModal.noNotes')}
+                  open={openSections.includes('notes')}
+                  onToggle={() => toggleSection('notes')}
+                >
+                <View style={[styles.notesInput, { position: 'relative' }]}>
+                  <TextInput
+                    style={{ flex: 1, fontSize: 16, color: colors.textPrimary, padding: 0, textAlignVertical: 'top', minHeight: 70 }}
+                    value={notes}
+                    onChangeText={setNotes}
+                    onFocus={onFocus}
+                    placeholder={t('editModal.notesPlaceholder')}
+                    placeholderTextColor={colors.textHint}
+                    multiline
+                    numberOfLines={3}
+                  />
+                  {notes.length > 0 && (
+                    <TouchableOpacity
+                      onPress={() => setNotes('')}
+                      style={{ position: 'absolute', top: 4, right: 4, padding: 10 }}
+                      accessibilityRole="button"
+                      accessibilityLabel={t('editModal.clearNotes')}
+                    >
+                      <Ionicons name="close" size={Math.round(17 * fontScale)} color={colors.textHint} />
+                    </TouchableOpacity>
+                  )}
+                </View>
+                </CollapsibleSection>
+              </>
+            )}
+
+            {showClientInfo && (
+              <CollapsibleSection
+                icon="receipt-outline"
+                title={t('clientBilling.title')}
+                summary={billingSummary}
+                open={openSections.includes('billing')}
+                onToggle={() => toggleSection('billing')}
+              >
+                <ClientBillingInfoEditor value={billing} onChange={setBilling} />
+              </CollapsibleSection>
+            )}
+
+            {/* Lo que se usa poco va al final de la ficha: fijo abajo, tapaba el formulario. */}
+            <View style={styles.actionsCard}>
+              {onRemoveFromDay && (
+                <SettingsRow
+                  icon="remove-circle-outline"
+                  title={scheduledDay
+                    ? t('editModal.removeFromNamedDay', { day: getDayLabel(scheduledDay) })
+                    : t('editModal.removeFromDay')}
+                  onPress={() => {
+                    onRemoveFromDay(client);
+                    onClose();
+                  }}
+                  action
+                  first
+                />
+              )}
+              <SettingsRow
+                icon={client.isInactive ? 'checkmark-circle-outline' : 'ban-outline'}
+                title={client.isInactive ? t('editModal.reactivate') : t('editModal.markInactive')}
+                onPress={confirmToggleInactive}
+                disabled={saving}
+                action
+                first={!onRemoveFromDay}
+              />
+              {onDelete && (
+                <SettingsRow
+                  icon="trash-outline"
+                  title={t('editModal.deleteClient')}
+                  onPress={handleDelete}
+                  disabled={deleting}
+                  color={colors.danger}
+                  action
+                />
+              )}
+            </View>
           </ScrollView>
 
-          {/* Save button */}
           <View style={styles.footer}>
-            <TouchableOpacity style={[styles.saveBtn, saving && { opacity: 0.6 }]} onPress={handleSave} disabled={saving}>
+            <TouchableOpacity
+              style={[styles.saveBtn, saving && { opacity: 0.6 }]}
+              onPress={handleSave}
+              disabled={saving}
+              accessibilityRole="button"
+              accessibilityState={{ disabled: saving, busy: saving }}
+            >
               <Text style={styles.saveBtnText}>{t('editModal.save')}</Text>
             </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.inactiveToggleBtn, saving && { opacity: 0.6 }]}
-              onPress={handleToggleInactive}
-              disabled={saving}
-            >
-              <Text style={styles.inactiveToggleBtnText}>
-                {client.isInactive ? t('editModal.reactivate') : t('editModal.markInactive')}
-              </Text>
-            </TouchableOpacity>
-            {onRemoveFromDay && (
-              <TouchableOpacity
-                style={styles.removeFromDayBtn}
-                onPress={() => {
-                  onRemoveFromDay(client);
-                  onClose();
-                }}
-              >
-                <Text style={styles.removeFromDayBtnText}>{t('home.removeFromList')}</Text>
-              </TouchableOpacity>
-            )}
-            {onDelete && (
-              <TouchableOpacity
-                style={[styles.deleteBtn, deleting && { opacity: 0.5 }]}
-                onPress={handleDelete}
-                disabled={deleting}
-              >
-                <Text style={styles.deleteBtnText}>{t('editModal.deleteClient')}</Text>
-              </TouchableOpacity>
-            )}
           </View>
         </View>
       </KeyboardAvoidingView>
@@ -1085,72 +1197,51 @@ const getStyles = (colors: ThemeColors, isTablet: boolean, modalWidth?: number, 
     justifyContent: 'center',
     alignItems: 'center',
   },
-  closeBtnText: {
-    fontSize: s(18),
-    color: colors.textMuted,
-  },
   body: {
     padding: s(16),
   },
-  sectionTitle: {
-    fontSize: s(15),
-    fontWeight: '700',
+  fieldLabel: {
+    fontSize: s(14),
+    fontWeight: '600',
     color: colors.textMuted,
-    textTransform: 'uppercase',
-    marginBottom: s(12),
+    marginBottom: s(6),
   },
-  fieldInput: {
+  fieldLabelSpaced: {
+    marginTop: s(16),
+  },
+  sectionHintInline: {
+    fontWeight: '400',
+  },
+  nameRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    minHeight: s(46),
     backgroundColor: colors.inputBackground,
     borderRadius: s(10),
-    padding: s(12),
-    fontSize: s(16),
-    color: colors.textPrimary,
     borderWidth: 1,
     borderColor: colors.inputBorder,
-    marginBottom: s(10),
+    paddingLeft: s(12),
+    marginBottom: s(16),
   },
-  productRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingVertical: s(8),
-    borderBottomWidth: 1,
-    borderBottomColor: colors.sectionBackground,
-  },
-  productLabel: {
+  nameInput: {
+    flex: 1,
     fontSize: s(16),
-    color: colors.textSecondary,
-  },
-  qtyControls: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: s(12),
-  },
-  qtyBtn: {
-    width: s(32),
-    height: s(32),
-    borderRadius: s(8),
-    backgroundColor: colors.sectionBackground,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  qtyBtnPlus: {
-    backgroundColor: colors.primary,
-  },
-  qtyBtnText: {
-    fontSize: s(20),
-    fontWeight: '700',
-    color: colors.textSecondary,
-  },
-  qtyBtnPlusText: {
-    color: colors.textWhite,
-  },
-  qtyValue: {
-    fontSize: s(18),
-    fontWeight: '700',
     color: colors.textPrimary,
-    minWidth: s(24),
-    textAlign: 'center',
+    paddingVertical: s(10),
+  },
+  clearBtn: {
+    width: s(44),
+    height: s(44),
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  actionsCard: {
+    borderRadius: s(12),
+    borderWidth: 1,
+    borderColor: colors.cardBorder,
+    marginTop: s(8),
+    marginBottom: s(24),
+    overflow: 'hidden',
   },
   notesInput: {
     backgroundColor: colors.inputBackground,
@@ -1169,10 +1260,20 @@ const getStyles = (colors: ThemeColors, isTablet: boolean, modalWidth?: number, 
     gap: s(8),
   },
   freqChip: {
+    minHeight: s(44),
+    justifyContent: 'center',
     paddingHorizontal: s(14),
-    paddingVertical: s(8),
-    borderRadius: s(20),
+    borderRadius: s(12),
     backgroundColor: colors.sectionBackground,
+  },
+  dayRow: {
+    flexDirection: 'row',
+    gap: s(4),
+  },
+  dayChip: {
+    flex: 1,
+    alignItems: 'center',
+    paddingHorizontal: 0,
   },
   freqChipSelected: {
     backgroundColor: colors.primary,
@@ -1184,10 +1285,6 @@ const getStyles = (colors: ThemeColors, isTablet: boolean, modalWidth?: number, 
   },
   freqChipTextSelected: {
     color: colors.textWhite,
-  },
-  sectionHintInline: {
-    fontWeight: '400',
-    textTransform: 'none',
   },
   dayAddressRow: {
     backgroundColor: colors.sectionBackground,
@@ -1212,19 +1309,32 @@ const getStyles = (colors: ThemeColors, isTablet: boolean, modalWidth?: number, 
     color: colors.textMuted,
     marginTop: s(8),
   },
-  selectedDateRow: {
+  dateRow: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
-    backgroundColor: colors.sectionBackground,
-    borderRadius: s(10),
-    padding: s(12),
-    marginBottom: s(8),
+    gap: s(8),
   },
-  selectedDateText: {
+  dateBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: s(8),
+    minHeight: s(46),
+    paddingHorizontal: s(12),
+    borderRadius: s(10),
+    borderWidth: 1,
+    borderColor: colors.inputBorder,
+    backgroundColor: colors.inputBackground,
+  },
+  dateBtnText: {
+    flex: 1,
     fontSize: s(16),
-    fontWeight: '600',
     color: colors.textPrimary,
+  },
+  clearDateBtn: {
+    minHeight: s(44),
+    justifyContent: 'center',
+    paddingHorizontal: s(10),
   },
   clearDateText: {
     fontSize: s(15),
@@ -1232,9 +1342,9 @@ const getStyles = (colors: ThemeColors, isTablet: boolean, modalWidth?: number, 
     fontWeight: '600',
   },
   dateHint: {
-    fontSize: s(15),
+    fontSize: s(13),
     color: colors.textMuted,
-    marginBottom: s(8),
+    marginTop: s(6),
   },
   datePicker: {
     height: 350,
@@ -1244,17 +1354,6 @@ const getStyles = (colors: ThemeColors, isTablet: boolean, modalWidth?: number, 
     width: 330,
     overflow: 'hidden' as const,
     marginTop: s(4),
-  },
-  dateBtn: {
-    backgroundColor: colors.sectionBackground,
-    borderRadius: s(10),
-    padding: s(14),
-    alignItems: 'center',
-  },
-  dateBtnText: {
-    fontSize: s(16),
-    fontWeight: '600',
-    color: colors.primary,
   },
   footer: {
     padding: s(16),
@@ -1287,46 +1386,6 @@ const getStyles = (colors: ThemeColors, isTablet: boolean, modalWidth?: number, 
     color: colors.textWhite,
     fontSize: s(18),
     fontWeight: '700',
-  },
-  deleteBtn: {
-    marginTop: s(12),
-    paddingVertical: s(14),
-    borderRadius: s(12),
-    alignItems: 'center',
-    backgroundColor: colors.dangerLight,
-    borderWidth: 1,
-    borderColor: colors.dangerBorder,
-  },
-  deleteBtnText: {
-    color: colors.danger,
-    fontSize: s(16),
-    fontWeight: '700',
-  },
-  removeFromDayBtn: {
-    marginTop: s(12),
-    paddingVertical: s(14),
-    borderRadius: s(12),
-    alignItems: 'center',
-    backgroundColor: colors.sectionBackground,
-  },
-  removeFromDayBtnText: {
-    color: colors.textSecondary,
-    fontSize: s(16),
-    fontWeight: '600',
-  },
-  inactiveToggleBtn: {
-    marginTop: s(12),
-    paddingVertical: s(14),
-    borderRadius: s(12),
-    alignItems: 'center',
-    backgroundColor: colors.sectionBackground,
-    borderWidth: 1,
-    borderColor: colors.cardBorder,
-  },
-  inactiveToggleBtnText: {
-    color: colors.textSecondary,
-    fontSize: s(16),
-    fontWeight: '600',
   },
   });
 };

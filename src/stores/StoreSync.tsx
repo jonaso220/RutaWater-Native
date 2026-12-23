@@ -249,7 +249,6 @@ export const StoreSync: React.FC<{ children: React.ReactNode }> = ({ children })
       createProfile: profilesHook.createProfile,
       renameProfile: profilesHook.renameProfile,
       deleteProfile: profilesHook.deleteProfile,
-      joinProfile: profilesHook.joinProfile,
       leaveProfile: profilesHook.leaveProfile,
       removeMember: profilesHook.removeMember,
     });

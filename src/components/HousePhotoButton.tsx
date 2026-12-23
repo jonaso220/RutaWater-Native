@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator, Alert, Image, Linking, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View,
 } from 'react-native';
@@ -15,6 +15,7 @@ import {
 import { useClientsStore } from '../stores/clientsStore';
 import { useTheme } from '../theme/ThemeContext';
 import { ThemeColors } from '../theme/colors';
+import { shareStyles } from '../utils/sharedStyles';
 import { Client } from '../types';
 import { getClientLocationForDay } from '../utils/clientAddresses';
 import { MAX_HOUSE_PHOTOS, getHousePhotos } from '../utils/housePhotos';
@@ -31,6 +32,8 @@ interface Props {
   // Día de la lista en la que está la tarjeta: la foto es la de la dirección de ese día.
   visitDay?: string;
   fontScale?: number;
+  // Botón de la fila «agregar» de Inicio: más alto y con el texto corto.
+  compact?: boolean;
 }
 
 const HousePhotoPage: React.FC<{
@@ -41,7 +44,7 @@ const HousePhotoPage: React.FC<{
 }> = ({ photoId, width, label, fontScale }) => {
   const { colors } = useTheme();
   const { t } = useTranslation();
-  const styles = useMemo(() => getStyles(colors, fontScale), [colors, fontScale]);
+  const styles = getSharedStyles(colors, fontScale);
   // undefined: cargando; null: no se pudo.
   const [uri, setUri] = useState<string | null | undefined>(undefined);
   const [attempt, setAttempt] = useState(0);
@@ -87,7 +90,7 @@ const HousePhotoModal: React.FC<Props & { visible: boolean; onClose: () => void 
   const { colors } = useTheme();
   const { t, i18n } = useTranslation();
   const s = (v: number) => Math.round(v * fontScale);
-  const styles = useMemo(() => getStyles(colors, fontScale), [colors, fontScale]);
+  const styles = getSharedStyles(colors, fontScale);
   const photos = getHousePhotos(client, visitDay);
   const address = getClientLocationForDay(client, visitDay).address;
   const [page, setPage] = useState(0);
@@ -360,10 +363,10 @@ const HousePhotoModal: React.FC<Props & { visible: boolean; onClose: () => void 
 };
 
 /** Etiqueta de la tarjeta: «Añadir foto», o «Ver casa» si ya la tiene. */
-const HousePhotoButton: React.FC<Props> = ({ client, visitDay, fontScale = 1 }) => {
+const HousePhotoButton: React.FC<Props> = ({ client, visitDay, fontScale = 1, compact = false }) => {
   const { colors } = useTheme();
   const { t } = useTranslation();
-  const styles = useMemo(() => getStyles(colors, fontScale), [colors, fontScale]);
+  const styles = getSharedStyles(colors, fontScale);
   const [open, setOpen] = useState(false);
   // Se monta al primer uso: cientos de tarjetas no cargan cada una su modal.
   const [mounted, setMounted] = useState(false);
@@ -373,17 +376,19 @@ const HousePhotoButton: React.FC<Props> = ({ client, visitDay, fontScale = 1 }) 
   return (
     <>
       <TouchableOpacity
-        style={[styles.badge, hasPhoto && styles.badgeFilled]}
+        style={[styles.badge, compact && styles.badgeCompact, hasPhoto && styles.badgeFilled]}
         onPress={() => { setMounted(true); setOpen(true); }}
         accessibilityRole="button"
         accessibilityLabel={`${label}: ${client.name}`}
       >
         <Ionicons
           name={hasPhoto ? 'image' : 'camera-outline'}
-          size={Math.round(13 * fontScale)}
+          size={Math.round((compact ? 16 : 13) * fontScale)}
           color={hasPhoto ? colors.primaryText : colors.primary}
         />
-        <Text style={[styles.badgeText, hasPhoto && styles.badgeTextFilled]}>{label}</Text>
+        <Text style={[styles.badgeText, compact && styles.badgeTextCompact, hasPhoto && styles.badgeTextFilled]}>
+          {compact && !hasPhoto ? t('housePhoto.short') : label}
+        </Text>
       </TouchableOpacity>
       {mounted && (
         <HousePhotoModal
@@ -412,6 +417,14 @@ const getStyles = (colors: ThemeColors, scale: number) => {
       borderColor: colors.primaryInactiveBorder,
       backgroundColor: colors.card,
     },
+    badgeCompact: {
+      minHeight: s(36),
+      paddingHorizontal: s(11),
+      borderRadius: s(10),
+      borderColor: 'transparent',
+      backgroundColor: colors.sectionBackground,
+    },
+    badgeTextCompact: { fontSize: s(13) },
     badgeFilled: { backgroundColor: colors.primaryLighter },
     badgeText: { fontSize: s(12), fontWeight: '700', color: colors.primary },
     badgeTextFilled: { color: colors.primaryText },
@@ -497,5 +510,7 @@ const getStyles = (colors: ThemeColors, scale: number) => {
     disabled: { opacity: 0.5 },
   });
 };
+
+const getSharedStyles = shareStyles(getStyles);
 
 export default HousePhotoButton;

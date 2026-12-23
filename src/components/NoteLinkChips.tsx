@@ -7,6 +7,7 @@ import Ionicons from 'react-native-vector-icons/Ionicons';
 import { useTranslation } from 'react-i18next';
 import { useTheme } from '../theme/ThemeContext';
 import { ThemeColors } from '../theme/colors';
+import { shareStyles } from '../utils/sharedStyles';
 import { splitNoteLinks } from '../utils/noteLinks';
 
 // Abrir y copiar un enlace de una nota, con los mismos avisos en todos lados.
@@ -40,7 +41,7 @@ const NoteLinkChips: React.FC<NoteLinkChipsProps> = ({ text, scale = 1, style })
   const { colors } = useTheme();
   const { t } = useTranslation();
   const { open, copy } = useNoteLinkActions();
-  const styles = useMemo(() => getStyles(colors, scale), [colors, scale]);
+  const styles = getSharedStyles(colors, scale);
   const urls = useMemo(() => {
     const found = splitNoteLinks(text).map((segment) => segment.url).filter(Boolean) as string[];
     return Array.from(new Set(found));
@@ -96,5 +97,7 @@ const getStyles = (colors: ThemeColors, scale: number) => {
     },
   });
 };
+
+const getSharedStyles = shareStyles(getStyles);
 
 export default React.memo(NoteLinkChips);

@@ -10,43 +10,77 @@ import {
 
 const DAY_MS = 86400000;
 
-const dateAtNoon = (dateKey: string): Date => new Date(`${dateKey}T12:00:00`);
+/** Días enteros desde 1970: restar fechas sin horas ni cambios de horario. */
+const dayNumberOf = (dateKey: string): number => (
+  Date.UTC(Number(dateKey.slice(0, 4)), Number(dateKey.slice(5, 7)) - 1, Number(dateKey.slice(8, 10))) / DAY_MS
+);
 
-const customerKey = (client: Client): string => client.customerId || client.id;
+interface NextVisit {
+  todayKey: string;
+  dateKey: string; // Vacío si ese día no le toca nunca.
+  dayNumber: number;
+}
+
+// La próxima visita de cada ficha por día de semana. El calendario pregunta por
+// los mismos clientes en cada semana de cada mes, y la cuenta es siempre igual
+// mientras no cambien la ficha (que llega como objeto nuevo) ni el día de hoy.
+const nextVisitCache = new WeakMap<Client, Record<string, NextVisit>>();
+
+const nextVisitOn = (client: Client, day: string, todayKey: string): NextVisit => {
+  let byDay = nextVisitCache.get(client);
+  if (!byDay) {
+    byDay = {};
+    nextVisitCache.set(client, byDay);
+  }
+  const saved = byDay[day];
+  if (saved && saved.todayKey === todayKey) return saved;
+  const next = clientVisitDays(client).includes(day) ? getNextVisitDate(client, day) : null;
+  const dateKey = next ? toLocalDateString(next) : '';
+  byDay[day] = { todayKey, dateKey, dayNumber: dateKey ? dayNumberOf(dateKey) : 0 };
+  return byDay[day];
+};
 
 /**
- * Si el cliente tiene visita agendada en `dateKey` (aaaa-mm-dd): un pedido de
- * una vez con esa fecha, o un cliente con frecuencia al que esa fecha le cae
- * en su ciclo (próxima visita + N ciclos). Lo atrasado cuenta para hoy, igual
- * que en Inicio: es la misma lista que muestra la agenda de ese día.
+ * Si la ficha (cliente o nota) cae en `dateKey` (aaaa-mm-dd): un pedido de una
+ * vez con esa fecha, o una frecuencia a la que esa fecha le toca en su ciclo
+ * (próxima visita + N ciclos). Lo atrasado cuenta para hoy, igual que en
+ * Inicio: es la misma lista que muestra la agenda de ese día.
  */
-export const isClientDueOn = (client: Client, dateKey: string): boolean => {
-  if (client.isNote || client.isCompleted || client.freq === 'on_demand') return false;
+export const isScheduledOn = (client: Client, dateKey: string): boolean => (
+  scheduledOn(dateKey, toLocalDateString(new Date()))(client)
+);
+
+/** `isScheduledOn` para preguntar por muchas fichas en la misma fecha. */
+export const scheduledOn = (dateKey: string, todayKey: string): ((client: Client) => boolean) => {
   const day = weekdayOfDateKey(dateKey);
-  if (!day) return false;
-  const isToday = dateKey === toLocalDateString(new Date());
-  if (client.freq === 'once') {
-    if (client.specificDate === dateKey) return true;
-    // Un pedido de una vez vencido sigue pendiente en «Hoy» de su día de semana.
-    return isToday && !!client.specificDate && client.specificDate < dateKey && client.visitDay === day;
-  }
-
-  if (!clientVisitDays(client).includes(day)) return false;
-  const next = getNextVisitDate(client, day);
-  if (!next) return false;
-  const nextKey = toLocalDateString(next);
-  if (nextKey === dateKey) return true;
-  if (nextKey > dateKey) return false;
-  // Una visita atrasada sigue pendiente y se muestra en «Hoy».
-  if (isToday) return true;
-
-  const days = Math.round((dateAtNoon(dateKey).getTime() - dateAtNoon(nextKey).getTime()) / DAY_MS);
-  return days % (intervalWeeksForFreq(client.freq) * 7) === 0;
+  if (!day) return () => false;
+  const isToday = dateKey === todayKey;
+  const dayNumber = dayNumberOf(dateKey);
+  return (client) => {
+    if (client.isCompleted || client.freq === 'on_demand') return false;
+    if (client.freq === 'once') {
+      if (client.specificDate === dateKey) return true;
+      // Un pedido de una vez vencido, o sin fecha, sigue pendiente en «Hoy» de
+      // su día de semana.
+      return isToday && (!client.specificDate || client.specificDate < dateKey) && client.visitDay === day;
+    }
+    const next = nextVisitOn(client, day, todayKey);
+    if (!next.dateKey || next.dateKey > dateKey) return false;
+    // Una visita atrasada sigue pendiente y se muestra en «Hoy».
+    if (next.dateKey === dateKey || isToday) return true;
+    return (dayNumber - next.dayNumber) % (intervalWeeksForFreq(client.freq) * 7) === 0;
+  };
 };
+
+/** Si el cliente tiene visita agendada en `dateKey`. Las notas no son visitas. */
+export const isClientDueOn = (client: Client, dateKey: string): boolean =>
+  !client.isNote && isScheduledOn(client, dateKey);
 
 /** De una lista ya ordenada (la del día de semana), los que tocan en la fecha. */
 export const clientsDueOn = (dayClients: Client[], dateKey: string): Client[] =>
   dayClients.filter((client) => isClientDueOn(client, dateKey));
+
+const customerKey = (client: Client): string => client.customerId || client.id;
 
 export interface DayCopyPlan {
   // Fichas a copiar como pedido de una vez, en el orden del recorrido.

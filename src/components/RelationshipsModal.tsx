@@ -16,7 +16,9 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import ModalOverlay from './ModalOverlay';
+import SheetHeader from './SheetHeader';
 import { Client, RELATIONSHIP_TYPES } from '../types';
+import { displayClientName } from '../utils/format';
 import { normalizePhone, fuzzyMatch, matchScore, getModalWidth } from '../utils/helpers';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import { useTheme } from '../theme/ThemeContext';
@@ -243,20 +245,12 @@ const RelationshipsModal: React.FC<RelationshipsModalProps> = ({
         style={styles.overlay}
       >
         <View style={styles.modal}>
-          {/* Header */}
-          <View style={styles.header}>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.headerTitle}>
-                {t('relationships.title')}
-              </Text>
-              <Text style={styles.headerSubtitle}>
-                {(client.name || '').toUpperCase()}
-              </Text>
-            </View>
-            <TouchableOpacity onPress={handleClose} style={styles.closeBtn} disabled={saving}>
-              <Ionicons name="close" size={18} color={colors.textMuted} />
-            </TouchableOpacity>
-          </View>
+          <SheetHeader
+            title={t('relationships.title')}
+            subtitle={displayClientName(client.name || '')}
+            onClose={handleClose}
+            closeDisabled={saving}
+          />
 
           <ScrollView style={styles.body} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
             {mode === 'list' ? (
@@ -265,51 +259,57 @@ const RelationshipsModal: React.FC<RelationshipsModalProps> = ({
                 {linkedClients.length > 0 ? (
                   linkedClients.map(({ client: rel, type }) => (
                     <View key={rel.id} style={styles.relCard}>
-                      <View style={styles.relRow}>
-                        <View style={styles.relInfo}>
-                          <Text style={styles.relName}>{rel.name}</Text>
-                          <Text style={styles.relType}>
-                            {t(`relationships.${type}`, { defaultValue: type })}
-                          </Text>
-                          <Text style={styles.relMeta}>
-                            {sharesHouseholdWith(client, rel.id)
-                              ? t('relationships.sameHousehold')
-                              : t('relationships.differentHousehold')}
-                            {' · '}{t('relationships.lastVisit', { date: visitLabel(rel) })}
-                          </Text>
-                        </View>
-                        <View style={styles.relActions}>
-                          {rel.phone ? (
-                            <>
-                              <TouchableOpacity
-                                onPress={() => callClient(rel.phone)}
-                                style={styles.actionIconBtn}
-                              >
-                                <Ionicons name="call" size={18} color={colors.primary} />
-                              </TouchableOpacity>
-                              <TouchableOpacity
-                                onPress={() => openWhatsApp(rel.phone)}
-                                style={styles.actionIconBtn}
-                              >
-                                <Ionicons name="logo-whatsapp" size={18} color="#25D366" />
-                              </TouchableOpacity>
-                            </>
-                          ) : null}
-                          <TouchableOpacity
-                            onPress={() => startEdit(rel, type)}
-                            style={styles.actionIconBtn}
-                            disabled={saving}
-                          >
-                            <Ionicons name="pencil" size={17} color={colors.primary} />
-                          </TouchableOpacity>
-                          <TouchableOpacity
-                            onPress={() => handleRemove(rel)}
-                            style={styles.actionIconBtn}
-                            disabled={saving}
-                          >
-                            <Ionicons name="close-circle" size={18} color={colors.danger} />
-                          </TouchableOpacity>
-                        </View>
+                      <View>
+                        <Text style={styles.relName}>{displayClientName(rel.name || '')}</Text>
+                        <Text style={styles.relType}>
+                          {t(`relationships.${type}`, { defaultValue: type })}
+                        </Text>
+                        <Text style={styles.relMeta}>
+                          {sharesHouseholdWith(client, rel.id)
+                            ? t('relationships.sameHousehold')
+                            : t('relationships.differentHousehold')}
+                          {' · '}{t('relationships.lastVisit', { date: visitLabel(rel) })}
+                        </Text>
+                      </View>
+                      <View style={styles.relActions}>
+                        {rel.phone ? (
+                          <>
+                            <TouchableOpacity
+                              onPress={() => callClient(rel.phone)}
+                              style={styles.actionIconBtn}
+                              accessibilityRole="button"
+                              accessibilityLabel={`${t('relationships.call')}: ${rel.name}`}
+                            >
+                              <Ionicons name="call-outline" size={Math.round(20 * fontScale)} color={colors.textSecondary} />
+                            </TouchableOpacity>
+                            <TouchableOpacity
+                              onPress={() => openWhatsApp(rel.phone)}
+                              style={styles.actionIconBtn}
+                              accessibilityRole="button"
+                              accessibilityLabel={`${t('relationships.whatsapp')}: ${rel.name}`}
+                            >
+                              <Ionicons name="logo-whatsapp" size={Math.round(20 * fontScale)} color={colors.successText} />
+                            </TouchableOpacity>
+                          </>
+                        ) : null}
+                        <TouchableOpacity
+                          onPress={() => startEdit(rel, type)}
+                          style={styles.actionIconBtn}
+                          disabled={saving}
+                          accessibilityRole="button"
+                          accessibilityLabel={`${t('relationships.edit')}: ${rel.name}`}
+                        >
+                          <Ionicons name="pencil" size={Math.round(20 * fontScale)} color={colors.textSecondary} />
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          onPress={() => handleRemove(rel)}
+                          style={styles.actionIconBtn}
+                          disabled={saving}
+                          accessibilityRole="button"
+                          accessibilityLabel={`${t('relationships.remove')}: ${rel.name}`}
+                        >
+                          <Ionicons name="trash-outline" size={Math.round(20 * fontScale)} color={colors.danger} />
+                        </TouchableOpacity>
                       </View>
                       {rel.phone
                         ? renderShareButton(rel.id, t('relationships.sendTruckLocation'), rel.phone)
@@ -318,7 +318,7 @@ const RelationshipsModal: React.FC<RelationshipsModalProps> = ({
                   ))
                 ) : (
                   <View style={styles.emptyState}>
-                    <Text style={{ fontSize: 40, marginBottom: 8 }}>👥</Text>
+                    <Ionicons name="people-outline" size={40} color={colors.textHint} style={styles.emptyIcon} />
                     <Text style={styles.emptyText}>{t('relationships.noRelationships')}</Text>
                   </View>
                 )}
@@ -360,7 +360,12 @@ const RelationshipsModal: React.FC<RelationshipsModalProps> = ({
                     <View style={styles.selectedClientBanner}>
                       <Text style={styles.selectedClientName}>{selectedTarget.name}</Text>
                       {!editingTargetId && (
-                        <TouchableOpacity onPress={() => setSelectedTarget(null)}>
+                        <TouchableOpacity
+                          onPress={() => setSelectedTarget(null)}
+                          hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+                          accessibilityRole="button"
+                          accessibilityLabel={t('relationships.selectClient')}
+                        >
                           <Ionicons name="close-circle" size={20} color={colors.textMuted} />
                         </TouchableOpacity>
                       )}
@@ -464,48 +469,36 @@ const getStyles = (colors: ThemeColors, isTablet: boolean, modalWidth?: number, 
     alignSelf: 'center' as const,
     width: isTablet ? modalWidth : ('100%' as const),
   },
-  header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    padding: s(16),
-    borderBottomWidth: 1,
-    borderBottomColor: colors.cardBorder,
+  body: {
+    paddingHorizontal: s(16),
+    paddingBottom: s(12),
   },
-  headerTitle: {
-    fontSize: s(18),
-    fontWeight: '700',
-    color: colors.textPrimary,
-  },
-  headerSubtitle: {
-    fontSize: s(14),
-    fontWeight: '600',
-    color: colors.textSecondary,
-    marginTop: s(2),
-  },
-  closeBtn: {
-    width: s(32),
-    height: s(32),
+  relCard: {
+    padding: s(14),
+    marginBottom: s(8),
+    gap: s(12),
     borderRadius: s(16),
+    borderWidth: 1,
+    borderColor: colors.cardBorder,
+    backgroundColor: colors.card,
+  },
+  relActions: { flexDirection: 'row', gap: s(8) },
+  actionIconBtn: {
+    flex: 1,
+    height: s(44),
+    borderRadius: s(12),
     backgroundColor: colors.sectionBackground,
     justifyContent: 'center',
     alignItems: 'center',
   },
-  body: {
-    padding: s(16),
-  },
-  relCard: {
-    backgroundColor: colors.sectionBackground,
+  typeChip: {
+    minHeight: s(44),
+    justifyContent: 'center',
+    paddingHorizontal: s(14),
     borderRadius: s(12),
-    padding: s(12),
-    marginBottom: s(8),
-    gap: s(10),
+    backgroundColor: colors.sectionBackground,
   },
-  relRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
+  emptyIcon: { marginBottom: s(8) },
   shareBtn: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -513,19 +506,14 @@ const getStyles = (colors: ThemeColors, isTablet: boolean, modalWidth?: number, 
     gap: s(6),
     minHeight: s(44),
     paddingHorizontal: s(12),
-    borderRadius: s(10),
-    borderWidth: 1,
-    borderColor: colors.primaryBorder,
+    borderRadius: s(12),
     backgroundColor: colors.primaryLighter,
   },
   shareBtnText: {
-    color: colors.primary,
+    color: colors.primaryText,
     fontWeight: '700',
     fontSize: s(14),
     flexShrink: 1,
-  },
-  relInfo: {
-    flex: 1,
   },
   relName: {
     fontSize: s(16),
@@ -539,21 +527,9 @@ const getStyles = (colors: ThemeColors, isTablet: boolean, modalWidth?: number, 
     marginTop: s(2),
   },
   relMeta: {
-    fontSize: s(11),
+    fontSize: s(13),
     color: colors.textMuted,
     marginTop: s(3),
-  },
-  relActions: {
-    flexDirection: 'row',
-    gap: s(4),
-  },
-  actionIconBtn: {
-    width: s(36),
-    height: s(36),
-    borderRadius: s(18),
-    backgroundColor: colors.card,
-    justifyContent: 'center',
-    alignItems: 'center',
   },
   emptyState: {
     alignItems: 'center',
@@ -565,7 +541,7 @@ const getStyles = (colors: ThemeColors, isTablet: boolean, modalWidth?: number, 
   },
   searchInput: {
     backgroundColor: colors.inputBackground,
-    borderRadius: s(10),
+    borderRadius: s(12),
     padding: s(12),
     fontSize: s(16),
     color: colors.textPrimary,
@@ -638,16 +614,10 @@ const getStyles = (colors: ThemeColors, isTablet: boolean, modalWidth?: number, 
     color: colors.textPrimary,
   },
   householdHint: {
-    fontSize: s(11),
+    fontSize: s(13),
     color: colors.textMuted,
     marginTop: s(3),
-    lineHeight: s(15),
-  },
-  typeChip: {
-    paddingHorizontal: s(14),
-    paddingVertical: s(8),
-    borderRadius: s(20),
-    backgroundColor: colors.sectionBackground,
+    lineHeight: s(18),
   },
   typeChipSelected: {
     backgroundColor: colors.primary,
@@ -671,8 +641,8 @@ const getStyles = (colors: ThemeColors, isTablet: boolean, modalWidth?: number, 
     alignItems: 'center',
     justifyContent: 'center',
     gap: s(6),
-    paddingVertical: s(12),
-    borderRadius: s(10),
+    minHeight: s(48),
+    borderRadius: s(12),
   },
   addBtnBelowShare: {
     marginTop: s(8),
@@ -684,8 +654,9 @@ const getStyles = (colors: ThemeColors, isTablet: boolean, modalWidth?: number, 
   },
   confirmBtn: {
     backgroundColor: colors.primary,
-    paddingVertical: s(12),
-    borderRadius: s(10),
+    minHeight: s(48),
+    justifyContent: 'center',
+    borderRadius: s(12),
     alignItems: 'center',
   },
   confirmBtnText: {
@@ -695,8 +666,9 @@ const getStyles = (colors: ThemeColors, isTablet: boolean, modalWidth?: number, 
   },
   cancelBtn: {
     backgroundColor: colors.sectionBackground,
-    paddingVertical: s(12),
-    borderRadius: s(10),
+    minHeight: s(48),
+    justifyContent: 'center',
+    borderRadius: s(12),
     alignItems: 'center',
   },
   cancelBtnText: {

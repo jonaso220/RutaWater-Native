@@ -11,6 +11,7 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import ModalOverlay from './ModalOverlay';
+import SheetHeader from './SheetHeader';
 import { Client, Transfer } from '../types';
 import { getModalWidth } from '../utils/helpers';
 import { openWhatsAppChat } from '../utils/whatsAppChat';
@@ -20,13 +21,14 @@ import {
   resolveClientForRelatedRecord,
   resolveClientForStableId,
 } from '../utils/clientIdentity';
-import { formatMoney, formatShortDateTime } from '../utils/format';
+import { displayClientName, formatMoney, formatShortDateTime } from '../utils/format';
 import { parseDate } from '../utils/helpers';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import { useTheme } from '../theme/ThemeContext';
 import { ThemeColors } from '../theme/colors';
 import { useLayout } from '../hooks/useLayout';
+import { useValueWhileVisible } from '../hooks/useValueWhileVisible';
 
 interface TransfersSheetProps {
   visible: boolean;
@@ -44,13 +46,6 @@ interface TransfersSheetProps {
 const OLD_DAYS = 7;
 const UNDO_MS = 5000;
 
-/** «HOTEL CENTRAL» → «Hotel Central»; lo que ya está en minúsculas queda igual. */
-const displayName = (name: string): string => {
-  const letters = name.replace(/[^A-Za-zÁÉÍÓÚÑÜáéíóúñü]/g, '');
-  if (!letters || letters !== letters.toUpperCase()) return name;
-  return name.toLowerCase().replace(/(^|[\s(\-/])([a-záéíóúñü])/g, (_m, sep, ch) => sep + ch.toUpperCase());
-};
-
 const daysSince = (value: unknown): number | null => {
   const date = parseDate(value as any);
   return date ? Math.floor((Date.now() - date.getTime()) / 86400000) : null;
@@ -59,7 +54,7 @@ const daysSince = (value: unknown): number | null => {
 const TransfersSheet: React.FC<TransfersSheetProps> = ({
   visible,
   transfers,
-  clients,
+  clients: liveClients,
   getDebtTotal,
   onOpenClient,
   onReview,
@@ -130,6 +125,8 @@ const TransfersSheet: React.FC<TransfersSheetProps> = ({
     onClose();
   };
 
+  // Cerrada no rehace el índice con cada cambio de clientes.
+  const clients = useValueWhileVisible(liveClients, visible);
   const identityIndex = useMemo(() => buildClientIdentityIndex(clients), [clients]);
   const clientFor = (transfer: Transfer): Client | null => (
     resolveClientForStableId(getRelatedRecordStableClientId(transfer, identityIndex), identityIndex)
@@ -162,7 +159,7 @@ const TransfersSheet: React.FC<TransfersSheetProps> = ({
           disabled={!client}
           accessibilityRole="button"
         >
-          <Text style={styles.clientName}>{displayName(item.clientName || '')}</Text>
+          <Text style={styles.clientName}>{displayClientName(item.clientName || '')}</Text>
           {item.amount ? (
             <Text style={styles.amount}>
               {formatMoney(item.amount)}{item.account ? ` · ${item.account}` : ''}
@@ -186,13 +183,15 @@ const TransfersSheet: React.FC<TransfersSheetProps> = ({
               accessibilityRole="button"
               accessibilityLabel={t('debtsSheet.openChat')}
             >
-              <Ionicons name="logo-whatsapp" size={20} color="#25D366" />
+              <Ionicons name="logo-whatsapp" size={Math.round(22 * fontScale)} color={colors.successText} />
             </TouchableOpacity>
           ) : null}
           <TouchableOpacity
             onPress={() => handleReview(item)}
             style={styles.reviewBtn}
+            accessibilityRole="button"
           >
+            <Ionicons name="checkmark" size={Math.round(18 * fontScale)} color={colors.textWhite} />
             <Text style={styles.reviewBtnText}>{t('transfers.reviewed')}</Text>
           </TouchableOpacity>
         </View>
@@ -204,17 +203,11 @@ const TransfersSheet: React.FC<TransfersSheetProps> = ({
     <ModalOverlay visible={visible} onClose={requestClose} animationType="slide">
       <View style={styles.overlay}>
         <View style={styles.modal}>
-          <View style={styles.header}>
-            <View>
-              <Text style={styles.headerTitle}>{t('transfers.title')}</Text>
-              <Text style={styles.headerCount}>
-                {t('transfers.pendingCount', { count: visibleTransfers.length })}
-              </Text>
-            </View>
-            <TouchableOpacity onPress={requestClose} style={styles.closeBtn}>
-              <Ionicons name="close" size={18} color={colors.textMuted} />
-            </TouchableOpacity>
-          </View>
+          <SheetHeader
+            title={t('transfers.title')}
+            subtitle={t('transfers.pendingCount', { count: visibleTransfers.length })}
+            onClose={requestClose}
+          />
 
           <FlatList
             data={visibleTransfers}
@@ -233,7 +226,7 @@ const TransfersSheet: React.FC<TransfersSheetProps> = ({
           {pendingReview ? (
             <View style={styles.undoBar}>
               <Text style={styles.undoText} numberOfLines={1}>
-                {t('transfers.markedReviewed', { name: displayName(pendingReview.clientName || '') })}
+                {t('transfers.markedReviewed', { name: displayClientName(pendingReview.clientName || '') })}
               </Text>
               <TouchableOpacity onPress={undoReview} accessibilityRole="button" style={styles.undoBtn}>
                 <Text style={styles.undoBtnText}>{t('transfers.undo')}</Text>
@@ -269,46 +262,35 @@ const getStyles = (colors: ThemeColors, isTablet: boolean, modalWidth?: number, 
     width: isTablet ? modalWidth : ('100%' as const),
     overflow: 'hidden' as const,
   },
-  header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    padding: s(16),
-    borderBottomWidth: 1,
-    borderBottomColor: colors.cardBorder,
-  },
-  headerTitle: {
-    fontSize: s(20),
-    fontWeight: '700',
-    color: colors.textPrimary,
-  },
-  headerCount: {
-    fontSize: s(14),
-    color: colors.textMuted,
-    marginTop: s(2),
-  },
-  closeBtn: {
-    width: s(32),
-    height: s(32),
-    borderRadius: s(16),
-    backgroundColor: colors.sectionBackground,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  closeBtnText: { fontSize: s(18), color: colors.textMuted },
-  list: { padding: s(12) },
+  list: { padding: s(12), paddingTop: s(4) },
   card: {
-    backgroundColor: colors.successBg,
-    borderRadius: s(12),
+    backgroundColor: colors.card,
+    borderRadius: s(16),
+    borderWidth: 1,
+    borderColor: colors.cardBorder,
     padding: s(14),
     marginBottom: s(8),
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    borderLeftWidth: 4,
-    borderLeftColor: colors.success,
+    gap: s(12),
   },
-  cardContent: { flex: 1, marginRight: s(12) },
+  cardContent: { minHeight: s(44) },
+  actionBtn: {
+    width: s(46),
+    height: s(46),
+    borderRadius: s(12),
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.successLighter,
+  },
+  reviewBtn: {
+    flex: 1,
+    height: s(46),
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: s(6),
+    borderRadius: s(12),
+    backgroundColor: colors.primary,
+  },
   clientName: {
     fontSize: s(16),
     fontWeight: '700',
@@ -321,7 +303,7 @@ const getStyles = (colors: ThemeColors, isTablet: boolean, modalWidth?: number, 
   },
   date: {
     fontSize: s(13),
-    color: colors.textHint,
+    color: colors.textMuted,
     marginTop: s(4),
   },
   dateOld: {
@@ -329,9 +311,9 @@ const getStyles = (colors: ThemeColors, isTablet: boolean, modalWidth?: number, 
     fontWeight: '600',
   },
   amount: {
-    fontSize: s(16),
+    fontSize: s(20),
     fontWeight: '700',
-    color: colors.success,
+    color: colors.successText,
     marginTop: s(2),
   },
   amountMuted: {
@@ -351,19 +333,12 @@ const getStyles = (colors: ThemeColors, isTablet: boolean, modalWidth?: number, 
     backgroundColor: colors.sectionBackground,
   },
   undoText: { flex: 1, fontSize: s(14), color: colors.textPrimary, marginRight: s(12) },
-  undoBtn: { paddingHorizontal: s(8), paddingVertical: s(4) },
+  undoBtn: { paddingHorizontal: s(8), minHeight: s(44), justifyContent: 'center' },
   undoBtnText: { fontSize: s(15), fontWeight: '700', color: colors.primary },
   cardActions: {
     flexDirection: 'row',
     gap: s(8),
     alignItems: 'center',
-  },
-  actionBtn: { padding: s(6) },
-  reviewBtn: {
-    backgroundColor: colors.success,
-    paddingHorizontal: s(14),
-    paddingVertical: s(8),
-    borderRadius: s(8),
   },
   reviewBtnText: {
     color: colors.textWhite,
@@ -374,7 +349,6 @@ const getStyles = (colors: ThemeColors, isTablet: boolean, modalWidth?: number, 
     alignItems: 'center',
     paddingVertical: s(40),
   },
-  emptyEmoji: { fontSize: s(40), marginBottom: s(8) },
   emptyText: {
     fontSize: s(16),
     color: colors.textHint,

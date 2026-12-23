@@ -13,6 +13,8 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import ModalOverlay from './ModalOverlay';
+import SheetHeader from './SheetHeader';
+import AmountEditRow from './AmountEditRow';
 import { Client, CreditMovement, Debt, PaymentSchedule } from '../types';
 import { creditBalance } from '../utils/creditMath';
 import PaymentScheduleModal from './PaymentScheduleModal';
@@ -24,7 +26,7 @@ import {
   resolveClientForRelatedRecord,
   resolveClientForStableId,
 } from '../utils/clientIdentity';
-import { formatMoney, formatShortDate } from '../utils/format';
+import { displayClientName, formatMoney, formatShortDate } from '../utils/format';
 import { buildDebtTotalWhatsAppUrl } from '../utils/debtTotalMessage';
 import { openWhatsAppChat } from '../utils/whatsAppChat';
 import Ionicons from 'react-native-vector-icons/Ionicons';
@@ -300,6 +302,7 @@ const DebtsSheet: React.FC<DebtsSheetProps> = ({
         <TouchableOpacity
           onPress={() => setScheduleTarget(item)}
           style={styles.paymentAdd}
+          hitSlop={{ top: 6, bottom: 6 }}
           accessibilityRole="button"
           accessibilityLabel={t('paymentSchedule.edit', { name: item.clientName })}
         >
@@ -319,6 +322,7 @@ const DebtsSheet: React.FC<DebtsSheetProps> = ({
       <TouchableOpacity
         onPress={() => setScheduleTarget(item)}
         style={[styles.paymentChip, { backgroundColor: tone.bg }]}
+        hitSlop={{ top: 6, bottom: 6 }}
         accessibilityRole="button"
         accessibilityLabel={t('paymentSchedule.edit', { name: item.clientName })}
       >
@@ -487,18 +491,12 @@ const DebtsSheet: React.FC<DebtsSheetProps> = ({
     });
   };
 
-  const getBorderColor = (maxAge: number) => {
-    if (maxAge > 30) return colors.danger;
-    if (maxAge > 15) return colors.warningAmber;
-    return colors.dangerBright;
-  };
-
   const renderGroup = ({ item }: { item: ClientDebtGroup }) => (
-    <View style={[styles.card, { borderLeftColor: getBorderColor(item.maxAgeDays) }]}>
+    <View style={styles.card}>
       <View style={styles.cardHeader}>
         <View style={styles.clientInfo}>
           <Text style={styles.clientName}>
-            {(item.clientName || '').toUpperCase()}
+            {displayClientName(item.clientName || '')}
           </Text>
           {item.clientAddress ? (
             <Text style={styles.clientAddress}>{item.clientAddress}</Text>
@@ -529,30 +527,14 @@ const DebtsSheet: React.FC<DebtsSheetProps> = ({
             ]}
           >
             {editingDebt === debt.id ? (
-              <View style={styles.editRow}>
-                <TextInput
-                  style={styles.editInput}
-                  value={editAmount}
-                  onChangeText={setEditAmount}
-                  keyboardType="numeric"
-                  placeholder={t('amount')}
-                  placeholderTextColor={colors.textHint}
-                  autoFocus
-                />
-                <TouchableOpacity
-                  onPress={() => handleSaveEdit(debt.id)}
-                  style={[styles.saveEditBtn, saving && { opacity: 0.6 }]}
-                  disabled={saving}
-                >
-                  <Text style={styles.saveEditText}>OK</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  onPress={() => { setEditingDebt(null); setEditAmount(''); }}
-                  style={styles.cancelEditBtn}
-                >
-                  <Text style={styles.cancelEditText}>X</Text>
-                </TouchableOpacity>
-              </View>
+              <AmountEditRow
+                value={editAmount}
+                onChangeText={setEditAmount}
+                placeholder={t('amount')}
+                onSave={() => handleSaveEdit(debt.id)}
+                onCancel={() => { setEditingDebt(null); setEditAmount(''); }}
+                saving={saving}
+              />
             ) : (
               <>
                 <View>
@@ -566,9 +548,10 @@ const DebtsSheet: React.FC<DebtsSheetProps> = ({
                       </View>
                     )}
                   </View>
-                  <Text style={styles.debtAmount}>
-                    {formatMoney(debt.amount)}
-                  </Text>
+                  {/* Con una sola deuda, el monto ya está arriba a la derecha. */}
+                  {item.debts.length > 1 && (
+                    <Text style={styles.debtAmount}>{formatMoney(debt.amount)}</Text>
+                  )}
                 </View>
                 <View style={styles.debtActions}>
                   <TouchableOpacity
@@ -610,7 +593,7 @@ const DebtsSheet: React.FC<DebtsSheetProps> = ({
               accessibilityRole="button"
               accessibilityLabel={t('debtsSheet.openChat')}
             >
-              <Ionicons name="chatbubble-outline" size={17} color={colors.textSecondary} />
+              <Ionicons name="logo-whatsapp" size={17} color={colors.successText} />
               <Text style={styles.secondaryActionText}>{t('debtsSheet.chat')}</Text>
             </TouchableOpacity>
           ) : null}
@@ -649,7 +632,7 @@ const DebtsSheet: React.FC<DebtsSheetProps> = ({
             amount: formatMoney(item.total),
           })}
         >
-          <Ionicons name="logo-whatsapp" size={18} color={colors.textSecondary} />
+          <Ionicons name="paper-plane-outline" size={18} color={colors.textSecondary} />
           <Text style={styles.secondaryActionText}>
             {t('debtModal.sendTotal', { amount: formatMoney(item.total) })}
           </Text>
@@ -707,7 +690,7 @@ const DebtsSheet: React.FC<DebtsSheetProps> = ({
           disabled={!group.client || !onOpenClient}
           accessibilityRole="button"
         >
-          <Text style={styles.creditRowName} numberOfLines={1}>{group.clientName}</Text>
+          <Text style={styles.creditRowName} numberOfLines={1}>{displayClientName(group.clientName)}</Text>
           <Text style={styles.creditRowAmount}>{formatMoney(group.total)}</Text>
         </TouchableOpacity>
       ))}
@@ -730,36 +713,31 @@ const DebtsSheet: React.FC<DebtsSheetProps> = ({
         style={styles.overlay}
       >
         <View style={styles.modal}>
-          <View style={styles.header}>
-            <Text style={styles.headerTitle}>{t('debtsSheet.title')}</Text>
-            <View style={styles.headerRight}>
-              {onAddDebt && (
-                <TouchableOpacity onPress={() => setShowAddPanel(true)} style={styles.addDebtBtn}>
-                  <Ionicons name="add" size={18} color={colors.textWhite} />
-                  <Text style={styles.addDebtBtnText}>{t('debtsSheet.addBtn')}</Text>
-                </TouchableOpacity>
-              )}
-              <TouchableOpacity onPress={requestClose} style={styles.closeBtn} disabled={saving}>
-                <Ionicons name="close" size={18} color={colors.textMuted} />
+          <SheetHeader
+            title={t('debtsSheet.title')}
+            subtitle={debts.length > 0
+              ? `${uniqueClients} ${t('debtsSheet.client', { count: uniqueClients }).toLowerCase()} · ${debts.length} ${t('debtsSheet.debt', { count: debts.length }).toLowerCase()}`
+              : undefined}
+            onClose={requestClose}
+            closeDisabled={saving}
+            action={onAddDebt ? (
+              <TouchableOpacity
+                onPress={() => setShowAddPanel(true)}
+                style={styles.addDebtBtn}
+                accessibilityRole="button"
+                accessibilityLabel={t('debtsSheet.addDebtTitle')}
+              >
+                <Ionicons name="add" size={Math.round(20 * fontScale)} color={colors.primaryText} />
+                <Text style={styles.addDebtBtnText}>{t('debtsSheet.addBtn')}</Text>
               </TouchableOpacity>
-            </View>
-          </View>
+            ) : undefined}
+          />
 
           {/* Resumen general */}
           {debts.length > 0 && (
             <View style={styles.summaryRow}>
-              <View style={[styles.summaryBox, styles.summaryBoxDanger]}>
-                <Text style={styles.summaryValueDanger}>{formatMoney(grandTotal)}</Text>
-                <Text style={styles.summaryLabelDanger}>{t('total')}</Text>
-              </View>
-              <View style={styles.summaryBox}>
-                <Text style={styles.summaryValue}>{uniqueClients}</Text>
-                <Text style={styles.summaryLabel}>{t('debtsSheet.client', { count: uniqueClients })}</Text>
-              </View>
-              <View style={styles.summaryBox}>
-                <Text style={styles.summaryValue}>{debts.length}</Text>
-                <Text style={styles.summaryLabel}>{t('debtsSheet.debt', { count: debts.length })}</Text>
-              </View>
+              <Text style={styles.summaryLabel}>{t('total')}</Text>
+              <Text style={styles.summaryValue}>{formatMoney(grandTotal)}</Text>
             </View>
           )}
 
@@ -798,7 +776,7 @@ const DebtsSheet: React.FC<DebtsSheetProps> = ({
 
           {/* Sort toggle */}
           {debts.length > 0 && (
-            <View style={[styles.sortRow, hasSchedules && styles.sortRowJoined]}>
+            <View style={styles.sortRow}>
               <TouchableOpacity
                 onPress={() => setSortMode('date')}
                 style={[styles.sortBtn, sortMode === 'date' && styles.sortBtnActive]}
@@ -890,30 +868,27 @@ const DebtsSheet: React.FC<DebtsSheetProps> = ({
           style={styles.overlay}
         >
           <View style={styles.modal}>
-            <View style={styles.header}>
-              <View style={styles.addPanelTitleRow}>
-                <Ionicons name="cash" size={22} color={colors.danger} />
-                <Text style={styles.headerTitle}>{t('debtsSheet.addDebtTitle')}</Text>
-              </View>
-              <TouchableOpacity onPress={closeAddPanel} style={styles.closeBtn}>
-                <Ionicons name="close" size={18} color={colors.textMuted} />
-              </TouchableOpacity>
-            </View>
+            <SheetHeader title={t('debtsSheet.addDebtTitle')} onClose={closeAddPanel} closeDisabled={saving} />
 
             {selectedClient ? (
               /* Amount input for selected client */
               <View style={styles.addAmountSection}>
                 <View style={styles.selectedClientRow}>
-                  <View style={[styles.avatar, { backgroundColor: colors.primary }]}>
+                  <View style={styles.avatar}>
                     <Text style={styles.avatarText}>{(selectedClient.name || '?')[0].toUpperCase()}</Text>
                   </View>
                   <View style={{ flex: 1 }}>
-                    <Text style={styles.clientName}>{(selectedClient.name || '').toUpperCase()}</Text>
+                    <Text style={styles.clientName}>{displayClientName(selectedClient.name || '')}</Text>
                     {selectedClient.address ? (
                       <Text style={styles.clientAddress}>{selectedClient.address}</Text>
                     ) : null}
                   </View>
-                  <TouchableOpacity onPress={() => { setSelectedClient(null); setAddAmount(''); }}>
+                  <TouchableOpacity
+                    onPress={() => { setSelectedClient(null); setAddAmount(''); }}
+                    hitSlop={{ top: 11, bottom: 11, left: 11, right: 11 }}
+                    accessibilityRole="button"
+                    accessibilityLabel={t('relationships.selectClient')}
+                  >
                     <Ionicons name="arrow-back" size={22} color={colors.textMuted} />
                   </TouchableOpacity>
                 </View>
@@ -974,11 +949,11 @@ const DebtsSheet: React.FC<DebtsSheetProps> = ({
                       style={styles.addPanelRow}
                       onPress={() => setSelectedClient(client)}
                     >
-                      <View style={[styles.avatar, { backgroundColor: colors.primary }]}>
+                      <View style={styles.avatar}>
                         <Text style={styles.avatarText}>{(client.name || '?')[0].toUpperCase()}</Text>
                       </View>
                       <View style={{ flex: 1 }}>
-                        <Text style={styles.addPanelName}>{(client.name || '').toUpperCase()}</Text>
+                        <Text style={styles.addPanelName}>{displayClientName(client.name || '')}</Text>
                         {client.address ? (
                           <Text style={styles.addPanelAddress} numberOfLines={1}>{client.address}</Text>
                         ) : null}
@@ -1080,98 +1055,36 @@ const getStyles = (colors: ThemeColors, isTablet: boolean, modalWidth?: number, 
     width: isTablet ? modalWidth : ('100%' as const),
     overflow: 'hidden' as const,
   },
-  header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    padding: s(16),
-    borderBottomWidth: 1,
-    borderBottomColor: colors.cardBorder,
-  },
-  headerTitle: {
-    fontSize: s(20),
-    fontWeight: '700',
-    color: colors.textPrimary,
-  },
-  headerRight: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: s(10),
-  },
   addDebtBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: s(4),
-    backgroundColor: colors.danger,
-    paddingHorizontal: s(12),
-    paddingVertical: s(7),
-    borderRadius: s(10),
+    minHeight: s(44),
+    paddingHorizontal: s(14),
+    borderRadius: s(12),
+    backgroundColor: colors.primaryLight,
   },
-  addDebtBtnText: {
-    color: colors.textWhite,
-    fontWeight: '700',
-    fontSize: s(14),
-  },
-  addPanelTitleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: s(8),
-  },
-  closeBtn: {
-    width: s(32),
-    height: s(32),
-    borderRadius: s(16),
-    backgroundColor: colors.sectionBackground,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  closeBtnText: { fontSize: s(18), color: colors.textMuted },
+  addDebtBtnText: { fontSize: s(15), fontWeight: '700', color: colors.primaryText },
   // Summary
   summaryRow: {
     flexDirection: 'row',
-    gap: s(8),
-    paddingHorizontal: s(12),
+    alignItems: 'baseline',
+    justifyContent: 'space-between',
+    marginHorizontal: s(16),
+    marginBottom: s(10),
+    paddingHorizontal: s(14),
     paddingVertical: s(10),
-    borderBottomWidth: 1,
-    borderBottomColor: colors.cardBorder,
-  },
-  summaryBox: {
-    flex: 1,
-    backgroundColor: colors.sectionBackground,
-    borderRadius: s(10),
-    paddingVertical: s(8),
-    alignItems: 'center',
-  },
-  summaryBoxDanger: {
+    borderRadius: s(12),
     backgroundColor: colors.dangerLight,
   },
-  summaryValueDanger: {
-    fontSize: s(18),
-    fontWeight: '900',
-    color: colors.danger,
-  },
-  summaryLabelDanger: {
-    fontSize: s(10),
-    color: colors.danger,
-    opacity: 0.7,
-    fontWeight: '600',
-  },
-  summaryValue: {
-    fontSize: s(18),
-    fontWeight: '900',
-    color: colors.textPrimary,
-  },
-  summaryLabel: {
-    fontSize: s(10),
-    color: colors.textHint,
-    fontWeight: '600',
-  },
+  summaryLabel: { fontSize: s(15), fontWeight: '600', color: colors.danger },
+  summaryValue: { fontSize: s(24), fontWeight: '800', color: colors.danger, fontVariant: ['tabular-nums'] },
   unlinkedBanner: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: s(8),
     marginHorizontal: s(12),
-    marginTop: s(8),
+    marginBottom: s(10),
     paddingHorizontal: s(10),
     paddingVertical: s(9),
     borderRadius: s(10),
@@ -1187,23 +1100,14 @@ const getStyles = (colors: ThemeColors, isTablet: boolean, modalWidth?: number, 
     color: colors.textSecondary,
   },
   // Search
-  searchSection: {
-    paddingHorizontal: s(12),
-    paddingVertical: s(8),
-    borderBottomWidth: 1,
-    borderBottomColor: colors.cardBorder,
-  },
+  searchSection: { paddingHorizontal: s(16), paddingBottom: s(10) },
   searchInputWrapper: {
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: colors.sectionBackground,
-    borderRadius: s(10),
+    borderRadius: s(12),
     paddingHorizontal: s(10),
-    height: s(38),
-  },
-  searchIcon: {
-    fontSize: s(16),
-    marginRight: s(6),
+    height: s(44),
   },
   searchInput: {
     flex: 1,
@@ -1214,10 +1118,6 @@ const getStyles = (colors: ThemeColors, isTablet: boolean, modalWidth?: number, 
   clearBtn: {
     padding: s(10),
   },
-  clearBtnText: {
-    fontSize: s(16),
-    color: colors.textHint,
-  },
   searchResultCount: {
     fontSize: s(13),
     color: colors.textHint,
@@ -1226,55 +1126,37 @@ const getStyles = (colors: ThemeColors, isTablet: boolean, modalWidth?: number, 
   // Sort
   sortRow: {
     flexDirection: 'row',
-    gap: s(8),
-    paddingHorizontal: s(12),
-    paddingVertical: s(8),
-    borderBottomWidth: 1,
-    borderBottomColor: colors.cardBorder,
+    marginHorizontal: s(16),
+    marginBottom: s(10),
+    padding: s(3),
+    borderRadius: s(12),
+    backgroundColor: colors.sectionBackground,
   },
   sortBtn: {
     flex: 1,
-    paddingVertical: s(7),
-    borderRadius: s(8),
-    backgroundColor: colors.sectionBackground,
+    minHeight: s(40),
+    justifyContent: 'center',
     alignItems: 'center',
+    paddingHorizontal: s(4),
+    borderRadius: s(10),
   },
-  sortBtnActive: {
-    backgroundColor: colors.danger,
-  },
-  sortBtnText: {
-    fontSize: s(13),
-    fontWeight: '700',
-    color: colors.textHint,
-  },
-  sortBtnTextActive: {
-    color: colors.textWhite,
-  },
-  sortRowJoined: {
-    borderBottomWidth: 0,
-    paddingBottom: 0,
-  },
-  filterRow: {
-    flexDirection: 'row',
-    gap: s(6),
-    paddingHorizontal: s(12),
-    paddingVertical: s(8),
-    borderBottomWidth: 1,
-    borderBottomColor: colors.cardBorder,
-  },
+  sortBtnActive: { backgroundColor: colors.primaryLight },
+  sortBtnText: { fontSize: s(14), fontWeight: '600', color: colors.textMuted },
+  sortBtnTextActive: { color: colors.primaryText, fontWeight: '700' },
+  filterRow: { flexDirection: 'row', gap: s(8), paddingHorizontal: s(16), paddingBottom: s(10) },
   filterChip: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: s(5),
-    paddingHorizontal: s(10),
-    paddingVertical: s(5),
-    borderRadius: s(14),
+    paddingHorizontal: s(14),
+    minHeight: s(40),
+    borderRadius: s(20),
     borderWidth: 1,
     borderColor: colors.cardBorder,
   },
   filterChipActive: {
-    backgroundColor: colors.textPrimary,
-    borderColor: colors.textPrimary,
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
   },
   filterChipText: {
     fontSize: s(13),
@@ -1288,7 +1170,7 @@ const getStyles = (colors: ThemeColors, isTablet: boolean, modalWidth?: number, 
     fontVariant: ['tabular-nums'],
   },
   filterChipTextActive: {
-    color: colors.card,
+    color: colors.textWhite,
   },
   paymentChip: {
     alignSelf: 'flex-start',
@@ -1298,12 +1180,12 @@ const getStyles = (colors: ThemeColors, isTablet: boolean, modalWidth?: number, 
     maxWidth: '100%',
     marginTop: s(7),
     paddingHorizontal: s(8),
-    paddingVertical: s(4),
-    borderRadius: s(8),
+    minHeight: s(32),
+    borderRadius: s(10),
   },
   paymentChipText: {
     flexShrink: 1,
-    fontSize: s(12),
+    fontSize: s(13),
     fontWeight: '700',
   },
   paymentChipStatus: {
@@ -1314,30 +1196,26 @@ const getStyles = (colors: ThemeColors, isTablet: boolean, modalWidth?: number, 
     flexDirection: 'row',
     alignItems: 'center',
     gap: s(3),
+    minHeight: s(32),
     marginTop: s(7),
-    paddingHorizontal: s(8),
-    paddingVertical: s(3),
-    borderRadius: s(8),
-    borderWidth: 1,
-    borderStyle: 'dashed',
-    borderColor: colors.cardBorder,
+    paddingHorizontal: s(10),
+    borderRadius: s(10),
+    backgroundColor: colors.sectionBackground,
   },
   paymentAddText: {
-    fontSize: s(12),
+    fontSize: s(13),
     fontWeight: '600',
     color: colors.textMuted,
   },
   // List
-  list: { padding: s(12) },
+  list: { padding: s(12), paddingTop: s(2) },
   card: {
     backgroundColor: colors.card,
-    borderRadius: s(14),
+    borderRadius: s(16),
     padding: s(14),
     marginBottom: s(10),
     borderWidth: 1,
     borderColor: colors.cardBorder,
-    borderLeftWidth: 4,
-    borderLeftColor: colors.danger,
   },
   cardHeader: {
     flexDirection: 'row',
@@ -1378,11 +1256,9 @@ const getStyles = (colors: ThemeColors, isTablet: boolean, modalWidth?: number, 
     flexShrink: 0,
   },
   totalLabel: {
-    fontSize: s(11),
+    fontSize: s(13),
     fontWeight: '700',
-    color: colors.textHint,
-    textTransform: 'uppercase',
-    letterSpacing: 0.4,
+    color: colors.textMuted,
   },
   totalAmount: {
     fontSize: s(20),
@@ -1413,11 +1289,11 @@ const getStyles = (colors: ThemeColors, isTablet: boolean, modalWidth?: number, 
   debtAmount: {
     fontSize: s(16),
     fontWeight: '700',
-    color: colors.danger,
+    color: colors.textPrimary,
   },
   debtDate: {
     fontSize: s(13),
-    color: colors.textHint,
+    color: colors.textMuted,
   },
   ageBadge: {
     paddingHorizontal: s(6),
@@ -1434,58 +1310,21 @@ const getStyles = (colors: ThemeColors, isTablet: boolean, modalWidth?: number, 
     alignItems: 'center',
   },
   editBtn: {
-    width: s(38),
-    height: s(38),
-    borderRadius: s(10),
+    width: s(44),
+    height: s(44),
+    borderRadius: s(12),
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: colors.sectionBackground,
-    borderWidth: 1,
-    borderColor: colors.cardBorder,
-  },
-  editRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: s(8),
-    flex: 1,
-  },
-  editInput: {
-    flex: 1,
-    backgroundColor: colors.card,
-    borderRadius: s(8),
-    padding: s(10),
-    fontSize: s(18),
-    fontWeight: '700',
-    color: colors.textPrimary,
-    borderWidth: 1,
-    borderColor: colors.textDisabled,
-  },
-  saveEditBtn: {
-    backgroundColor: colors.primary,
-    paddingHorizontal: s(14),
-    paddingVertical: s(10),
-    borderRadius: s(8),
-  },
-  saveEditText: {
-    color: colors.textWhite,
-    fontWeight: '700',
-  },
-  cancelEditBtn: {
-    paddingHorizontal: s(10),
-    paddingVertical: s(10),
-  },
-  cancelEditText: {
-    color: colors.textMuted,
-    fontWeight: '700',
   },
   paidBtn: {
-    minHeight: s(38),
+    minHeight: s(44),
     flexDirection: 'row',
     alignItems: 'center',
     gap: s(5),
     backgroundColor: colors.successLighter,
     paddingHorizontal: s(10),
-    borderRadius: s(10),
+    borderRadius: s(12),
     borderWidth: 1,
     borderColor: colors.successBorder,
   },
@@ -1510,15 +1349,13 @@ const getStyles = (colors: ThemeColors, isTablet: boolean, modalWidth?: number, 
     justifyContent: 'center',
     gap: s(5),
     paddingHorizontal: s(6),
-    borderRadius: s(10),
+    borderRadius: s(12),
     backgroundColor: colors.sectionBackground,
-    borderWidth: 1,
-    borderColor: colors.cardBorder,
   },
   secondaryActionText: {
     color: colors.textSecondary,
     fontWeight: '700',
-    fontSize: s(12),
+    fontSize: s(13),
     flexShrink: 1,
   },
   sendTotalBtn: {
@@ -1527,14 +1364,14 @@ const getStyles = (colors: ThemeColors, isTablet: boolean, modalWidth?: number, 
     paddingVertical: s(8),
   },
   primaryPaymentBtn: {
-    backgroundColor: colors.success,
-    minHeight: s(46),
+    backgroundColor: colors.successDark,
+    minHeight: s(48),
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: s(7),
     paddingHorizontal: s(12),
-    borderRadius: s(11),
+    borderRadius: s(12),
     marginTop: s(8),
   },
   primaryPaymentText: {
@@ -1547,7 +1384,6 @@ const getStyles = (colors: ThemeColors, isTablet: boolean, modalWidth?: number, 
     alignItems: 'center',
     paddingVertical: s(40),
   },
-  emptyEmoji: { fontSize: s(40), marginBottom: s(8) },
   emptyText: {
     fontSize: s(16),
     color: colors.textHint,
@@ -1572,12 +1408,9 @@ const getStyles = (colors: ThemeColors, isTablet: boolean, modalWidth?: number, 
     borderRadius: s(20),
     justifyContent: 'center',
     alignItems: 'center',
+    backgroundColor: colors.primaryLight,
   },
-  avatarText: {
-    color: colors.textWhite,
-    fontWeight: '700',
-    fontSize: s(16),
-  },
+  avatarText: { color: colors.primaryText, fontWeight: '700', fontSize: s(16) },
   addPanelName: {
     fontSize: s(15),
     fontWeight: '700',
@@ -1627,10 +1460,11 @@ const getStyles = (colors: ThemeColors, isTablet: boolean, modalWidth?: number, 
     borderColor: colors.cardBorder,
   },
   confirmAddBtn: {
-    backgroundColor: colors.danger,
+    backgroundColor: colors.primary,
     paddingHorizontal: s(20),
-    paddingVertical: s(12),
-    borderRadius: s(10),
+    minHeight: s(48),
+    justifyContent: 'center',
+    borderRadius: s(12),
   },
   confirmAddBtnDisabled: {
     opacity: 0.5,

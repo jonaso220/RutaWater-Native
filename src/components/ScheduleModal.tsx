@@ -13,7 +13,8 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import ModalOverlay from './ModalOverlay';
-import { ProductLabel } from './ProductIcon';
+import SheetHeader from './SheetHeader';
+import ProductQuantityRow from './ProductQuantityRow';
 import DateTimePicker, { DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import { Client, ClientAddress } from '../types';
 import { ALL_DAYS, Frequency, getDayLabel } from '../constants/products';
@@ -23,6 +24,7 @@ import { useTheme } from '../theme/ThemeContext';
 import { ThemeColors } from '../theme/colors';
 import { useTranslation } from 'react-i18next';
 import { getModalWidth, getDayIndex, toLocalDateString } from '../utils/helpers';
+import { dateLocale, formatLongDate } from '../utils/format';
 import { useLayout } from '../hooks/useLayout';
 import { getHouseholdMembers } from '../utils/recency';
 import { getClientAddresses } from '../utils/clientAddresses';
@@ -68,7 +70,10 @@ const ScheduleModal: React.FC<ScheduleModalProps> = ({
   const { fontScale } = useLayout();
   const isTablet = windowWidth >= 600;
   const modalWidth = getModalWidth(windowWidth);
-  const styles = getStyles(colors, isTablet, modalWidth, fontScale);
+  const styles = React.useMemo(
+    () => getStyles(colors, isTablet, modalWidth, fontScale),
+    [colors, isTablet, modalWidth, fontScale],
+  );
 
   const [localDays, setLocalDays] = useState<string[]>(['Lunes']);
   const [localFreq, setLocalFreq] = useState<Frequency>('once');
@@ -181,15 +186,6 @@ const ScheduleModal: React.FC<ScheduleModalProps> = ({
     }
   };
 
-  const formatDisplayDate = (dateStr: string): string => {
-    if (!dateStr) return '';
-    const d = new Date(dateStr + 'T12:00:00');
-    if (isNaN(d.getTime())) return dateStr;
-    const dayNames = t('dayNames', { returnObjects: true }) as string[];
-    const monthNames = t('monthNames', { returnObjects: true }) as string[];
-    return `${dayNames[d.getDay()]} ${d.getDate()} de ${monthNames[d.getMonth()]}`;
-  };
-
   const onStartDateChange = (event: DateTimePickerEvent, selectedDate?: Date) => {
     if (Platform.OS === 'android') {
       setShowStartPicker(false);
@@ -219,7 +215,7 @@ const ScheduleModal: React.FC<ScheduleModalProps> = ({
     for (let i = 0; i < 7; i++) {
       const d = new Date(start);
       d.setDate(start.getDate() + i);
-      if (selectedIdx.has(d.getDay())) return formatDisplayDate(toLocalDateString(d));
+      if (selectedIdx.has(d.getDay())) return formatLongDate(toLocalDateString(d));
     }
     return '';
   };
@@ -362,18 +358,12 @@ const ScheduleModal: React.FC<ScheduleModalProps> = ({
         style={styles.overlay}
       >
         <View style={styles.modal}>
-          {/* Header */}
-          <View style={styles.header}>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.headerTitle}>{t('scheduleModal.title')}</Text>
-              <Text style={styles.headerSubtitle}>
-                {t('scheduleModal.scheduleFor', { name: client.name })}
-              </Text>
-            </View>
-            <TouchableOpacity onPress={requestClose} style={styles.closeBtn} disabled={saving}>
-              <Text style={styles.closeBtnText}>✕</Text>
-            </TouchableOpacity>
-          </View>
+          <SheetHeader
+            title={t('scheduleModal.title')}
+            subtitle={t('scheduleModal.scheduleFor', { name: client.name })}
+            onClose={requestClose}
+            closeDisabled={saving}
+          />
 
           <ScrollView
             style={[styles.body, primarySavedPendingFamily && { opacity: 0.65 }]}
@@ -449,10 +439,11 @@ const ScheduleModal: React.FC<ScheduleModalProps> = ({
             {localFreq === 'once' ? (
               <View style={{ marginTop: 16 }}>
                 <Text style={styles.sectionTitle}>{t('scheduleModal.deliveryDate')}</Text>
-                {localDate ? (
+                {/* En Android la fecha elegida ya se lee en el botón que abre el calendario. */}
+                {Platform.OS === 'ios' && localDate ? (
                   <View style={styles.selectedDateRow}>
                     <Text style={styles.selectedDateText}>
-                      {formatDisplayDate(localDate)}
+                      {formatLongDate(localDate)}
                     </Text>
                   </View>
                 ) : null}
@@ -464,7 +455,7 @@ const ScheduleModal: React.FC<ScheduleModalProps> = ({
                       display="inline"
                       onChange={onDateChange}
                       minimumDate={new Date()}
-                      locale="es-ES"
+                      locale={dateLocale()}
                       style={styles.datePicker}
                       themeVariant={isDark ? 'dark' : 'light'}
                     />
@@ -476,7 +467,7 @@ const ScheduleModal: React.FC<ScheduleModalProps> = ({
                       onPress={() => setShowPicker(true)}
                     >
                       <Text style={styles.selectedDateText}>
-                        {localDate ? formatDisplayDate(localDate) : t('scheduleModal.chooseDate')}
+                        {localDate ? formatLongDate(localDate) : t('scheduleModal.chooseDate')}
                       </Text>
                     </TouchableOpacity>
                     {showPicker && (
@@ -486,7 +477,7 @@ const ScheduleModal: React.FC<ScheduleModalProps> = ({
                         display="default"
                         onChange={onDateChange}
                         minimumDate={new Date()}
-                        locale="es-ES"
+                        locale={dateLocale()}
                       />
                     )}
                   </>
@@ -535,7 +526,7 @@ const ScheduleModal: React.FC<ScheduleModalProps> = ({
                   onPress={() => setShowStartPicker((v) => !v)}
                 >
                   <Text style={styles.selectedDateText}>
-                    {startDate ? formatDisplayDate(startDate) : t('scheduleModal.startThisWeek')}
+                    {startDate ? formatLongDate(startDate) : t('scheduleModal.startThisWeek')}
                   </Text>
                 </TouchableOpacity>
                 {showStartPicker && (
@@ -547,7 +538,7 @@ const ScheduleModal: React.FC<ScheduleModalProps> = ({
                         display="inline"
                         onChange={onStartDateChange}
                         minimumDate={new Date()}
-                        locale="es-ES"
+                        locale={dateLocale()}
                         style={styles.datePicker}
                         themeVariant={isDark ? 'dark' : 'light'}
                       />
@@ -559,7 +550,7 @@ const ScheduleModal: React.FC<ScheduleModalProps> = ({
                       display="default"
                       onChange={onStartDateChange}
                       minimumDate={new Date()}
-                      locale="es-ES"
+                      locale={dateLocale()}
                     />
                   )
                 )}
@@ -619,33 +610,13 @@ const ScheduleModal: React.FC<ScheduleModalProps> = ({
               {t('scheduleModal.products')}
             </Text>
             {catalogProducts.map((p) => (
-              <View key={p.id} style={styles.productRow}>
-                <ProductLabel
-                  value={p.emoji}
-                  label={p.label}
-                  size={Math.round(18 * fontScale)}
-                  style={styles.productLabel}
-                />
-                <View style={styles.qtyControls}>
-                  <TouchableOpacity
-                    onPress={() => adjustQty(p.id, -1)}
-                    style={styles.qtyBtn}
-                  >
-                    <Text style={styles.qtyBtnText}>-</Text>
-                  </TouchableOpacity>
-                  <Text style={styles.qtyValue}>
-                    {localProducts[p.id] || 0}
-                  </Text>
-                  <TouchableOpacity
-                    onPress={() => adjustQty(p.id, 1)}
-                    style={[styles.qtyBtn, styles.qtyBtnPlus]}
-                  >
-                    <Text style={[styles.qtyBtnText, styles.qtyBtnPlusText]}>
-                      +
-                    </Text>
-                  </TouchableOpacity>
-                </View>
-              </View>
+              <ProductQuantityRow
+                key={p.id}
+                icon={p.emoji}
+                label={p.label}
+                quantity={localProducts[p.id] || 0}
+                onAdjust={(delta) => adjustQty(p.id, delta)}
+              />
             ))}
 
             {/* Notes */}
@@ -710,44 +681,13 @@ const getStyles = (colors: ThemeColors, isTablet: boolean, modalWidth?: number, 
     alignSelf: 'center' as const,
     width: isTablet ? modalWidth : ('100%' as const),
   },
-  header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    padding: s(16),
-    borderBottomWidth: 1,
-    borderBottomColor: colors.cardBorder,
-  },
-  headerTitle: {
-    fontSize: s(20),
-    fontWeight: '700',
-    color: colors.textPrimary,
-  },
-  headerSubtitle: {
-    fontSize: s(15),
-    color: colors.textMuted,
-    marginTop: s(2),
-  },
-  closeBtn: {
-    width: s(32),
-    height: s(32),
-    borderRadius: s(16),
-    backgroundColor: colors.sectionBackground,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  closeBtnText: {
-    fontSize: s(18),
-    color: colors.textMuted,
-  },
   body: {
     padding: s(16),
   },
   sectionTitle: {
     fontSize: s(15),
-    fontWeight: '700',
-    color: colors.textMuted,
-    textTransform: 'uppercase',
+    fontWeight: '600',
+    color: colors.textSecondary,
     marginBottom: s(10),
   },
   addressSection: {
@@ -930,49 +870,6 @@ const getStyles = (colors: ThemeColors, isTablet: boolean, modalWidth?: number, 
     color: colors.primary,
     fontWeight: '600',
     paddingVertical: s(4),
-  },
-  productRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingVertical: s(8),
-    borderBottomWidth: 1,
-    borderBottomColor: colors.sectionBackground,
-  },
-  productLabel: {
-    fontSize: s(16),
-    color: colors.textSecondary,
-  },
-  qtyControls: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: s(12),
-  },
-  qtyBtn: {
-    width: s(32),
-    height: s(32),
-    borderRadius: s(8),
-    backgroundColor: colors.sectionBackground,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  qtyBtnPlus: {
-    backgroundColor: colors.primary,
-  },
-  qtyBtnText: {
-    fontSize: s(20),
-    fontWeight: '700',
-    color: colors.textSecondary,
-  },
-  qtyBtnPlusText: {
-    color: colors.textWhite,
-  },
-  qtyValue: {
-    fontSize: s(18),
-    fontWeight: '700',
-    color: colors.textPrimary,
-    minWidth: s(24),
-    textAlign: 'center',
   },
   notesInput: {
     backgroundColor: colors.inputBackground,

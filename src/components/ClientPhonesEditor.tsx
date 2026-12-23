@@ -60,8 +60,12 @@ const ClientPhonesEditor: React.FC<Props> = ({ phones, onChange }) => {
         return (
           <View
             key={phone.id}
-            style={[styles.phoneCard, isPrimary && styles.phoneCardPrimary]}
+            style={normalizedPhones.length > 1
+              ? [styles.phoneCard, isPrimary && styles.phoneCardPrimary]
+              : styles.singlePhone}
           >
+            {/* Con un solo teléfono no hay nada que elegir. */}
+            {normalizedPhones.length > 1 && (
             <View style={styles.phoneHeader}>
               <TouchableOpacity
                 onPress={() => setPrimary(index)}
@@ -85,17 +89,16 @@ const ClientPhonesEditor: React.FC<Props> = ({ phones, onChange }) => {
                   {isPrimary ? t('clientPhones.primary') : t('clientPhones.makePrimary')}
                 </Text>
               </TouchableOpacity>
-              {normalizedPhones.length > 1 && (
-                <TouchableOpacity
-                  onPress={() => removePhone(index)}
-                  style={styles.removeButton}
-                  accessibilityRole="button"
-                  accessibilityLabel={t('clientPhones.remove')}
-                >
-                  <Ionicons name="trash-outline" size={18} color={colors.danger} />
-                </TouchableOpacity>
-              )}
+              <TouchableOpacity
+                onPress={() => removePhone(index)}
+                style={styles.removeButton}
+                accessibilityRole="button"
+                accessibilityLabel={t('clientPhones.remove')}
+              >
+                <Ionicons name="trash-outline" size={18} color={colors.danger} />
+              </TouchableOpacity>
             </View>
+            )}
 
             <View style={styles.inputRow}>
               <Ionicons name="call-outline" size={18} color={colors.textMuted} />
@@ -131,10 +134,12 @@ const ClientPhonesEditor: React.FC<Props> = ({ phones, onChange }) => {
         <Ionicons name="add-circle-outline" size={20} color={colors.primary} />
         <Text style={styles.addButtonText}>{t('clientPhones.add')}</Text>
       </TouchableOpacity>
-      <View style={styles.helpRow}>
-        <Ionicons name="information-circle-outline" size={15} color={colors.textHint} />
-        <Text style={styles.helpText}>{t('clientPhones.help')}</Text>
-      </View>
+      {normalizedPhones.length > 1 && (
+        <View style={styles.helpRow}>
+          <Ionicons name="information-circle-outline" size={15} color={colors.textMuted} />
+          <Text style={styles.helpText}>{t('clientPhones.help')}</Text>
+        </View>
+      )}
     </View>
   );
 };
@@ -150,6 +155,9 @@ const getStyles = (colors: ThemeColors, scale: number) => {
       padding: s(10),
       marginBottom: s(10),
       gap: s(8),
+    },
+    singlePhone: {
+      marginBottom: s(10),
     },
     phoneCardPrimary: {
       backgroundColor: colors.primaryLighter,
@@ -243,7 +251,7 @@ const getStyles = (colors: ThemeColors, scale: number) => {
       flex: 1,
       fontSize: s(12),
       lineHeight: s(17),
-      color: colors.textHint,
+      color: colors.textMuted,
     },
   });
 };

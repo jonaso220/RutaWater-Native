@@ -10,12 +10,14 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import ModalOverlay from './ModalOverlay';
+import SheetHeader from './SheetHeader';
 import DateTimePicker, { DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import { FREQUENCIES, Frequency, getFreqLabel } from '../constants/products';
 import { useTheme } from '../theme/ThemeContext';
 import { ThemeColors } from '../theme/colors';
 import { useTranslation } from 'react-i18next';
 import { getModalWidth } from '../utils/helpers';
+import { dateLocale, formatLongDate } from '../utils/format';
 import { useLayout } from '../hooks/useLayout';
 
 interface FrequencyEditModalProps {
@@ -64,15 +66,6 @@ const FrequencyEditModal: React.FC<FrequencyEditModalProps> = ({
     }
   };
 
-  const formatDisplayDate = (dateStr: string): string => {
-    if (!dateStr) return '';
-    const d = new Date(dateStr + 'T12:00:00');
-    if (isNaN(d.getTime())) return dateStr;
-    const dayNames = t('dayNames', { returnObjects: true }) as string[];
-    const monthNames = t('monthNames', { returnObjects: true }) as string[];
-    return `${dayNames[d.getDay()]} ${d.getDate()} de ${monthNames[d.getMonth()]}`;
-  };
-
   return (
     <ModalOverlay visible={visible} onClose={onClose}>
       <KeyboardAvoidingView
@@ -80,12 +73,7 @@ const FrequencyEditModal: React.FC<FrequencyEditModalProps> = ({
         style={styles.overlay}
       >
         <View style={styles.modal}>
-          <View style={styles.header}>
-            <Text style={styles.headerTitle}>{t('editModal.frequency')}</Text>
-            <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
-              <Text style={styles.closeBtnText}>✕</Text>
-            </TouchableOpacity>
-          </View>
+          <SheetHeader title={t('editModal.frequency')} onClose={onClose} />
 
           <ScrollView style={styles.body} keyboardShouldPersistTaps="handled">
             <View style={styles.freqGrid}>
@@ -118,7 +106,7 @@ const FrequencyEditModal: React.FC<FrequencyEditModalProps> = ({
                 {startDate ? (
                   <View style={styles.selectedDateRow}>
                     <Text style={styles.selectedDateText}>
-                      {formatDisplayDate(startDate)}
+                      {formatLongDate(startDate)}
                     </Text>
                     <TouchableOpacity onPress={() => { setStartDate(''); setShowAndroidPicker(false); }}>
                       <Text style={styles.clearDateText}>{t('editModal.clearDate')}</Text>
@@ -136,7 +124,7 @@ const FrequencyEditModal: React.FC<FrequencyEditModalProps> = ({
                       mode="date"
                       display="inline"
                       onChange={onDateChange}
-                      locale="es-ES"
+                      locale={dateLocale()}
                       style={styles.datePicker}
                       themeVariant={isDark ? 'dark' : 'light'}
                     />
@@ -148,7 +136,7 @@ const FrequencyEditModal: React.FC<FrequencyEditModalProps> = ({
                       onPress={() => setShowAndroidPicker(true)}
                     >
                       <Text style={styles.dateBtnText}>
-                        {startDate ? formatDisplayDate(startDate) : t('editModal.chooseDate')}
+                        {startDate ? formatLongDate(startDate) : t('editModal.chooseDate')}
                       </Text>
                     </TouchableOpacity>
                     {showAndroidPicker && (
@@ -157,7 +145,7 @@ const FrequencyEditModal: React.FC<FrequencyEditModalProps> = ({
                         mode="date"
                         display="default"
                         onChange={onDateChange}
-                        locale="es-ES"
+                        locale={dateLocale()}
                       />
                     )}
                   </>
@@ -199,40 +187,13 @@ const getStyles = (colors: ThemeColors, isTablet: boolean, modalWidth?: number, 
     alignSelf: 'center' as const,
     width: isTablet ? modalWidth : ('100%' as const),
   },
-  header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    padding: s(16),
-    borderBottomWidth: 1,
-    borderBottomColor: colors.cardBorder,
-  },
-  headerTitle: {
-    fontSize: s(18),
-    fontWeight: '700',
-    color: colors.textPrimary,
-    flex: 1,
-  },
-  closeBtn: {
-    width: s(32),
-    height: s(32),
-    borderRadius: s(16),
-    backgroundColor: colors.sectionBackground,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  closeBtnText: {
-    fontSize: s(18),
-    color: colors.textMuted,
-  },
   body: {
     padding: s(16),
   },
   sectionTitle: {
     fontSize: s(15),
-    fontWeight: '700',
-    color: colors.textMuted,
-    textTransform: 'uppercase',
+    fontWeight: '600',
+    color: colors.textSecondary,
     marginBottom: s(12),
   },
   freqGrid: {

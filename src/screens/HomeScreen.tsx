@@ -6,7 +6,6 @@ import {
   TouchableOpacity,
   TextInput,
   StyleSheet,
-  ScrollView,
   Alert,
   Platform,
   RefreshControl,
@@ -22,7 +21,6 @@ import {
 import { useScrollToTop, useFocusEffect } from '@react-navigation/native';
 import { Client, PaymentSchedule } from '../types';
 import { createVisitCommand } from '../utils/visitCompletion';
-import { useProducts } from '../stores/productCatalogStore';
 import { getTodayDayName, fuzzyMatch, getNextVisitDate, toLocalDateString, settingsDocId } from '../utils/helpers';
 import {
   ScopedWhatsAppTemplates,
@@ -65,12 +63,12 @@ import { useProfileStore } from '../stores/profileStore';
 import { useNavigation } from '@react-navigation/native';
 import { useTranslation } from 'react-i18next';
 import { FREE_CLIENT_LIMIT } from '../constants/subscription';
-import { Frequency } from '../constants/products';
+import { Frequency, getDayLabel } from '../constants/products';
 import { WIDE_CONTENT_MAX_WIDTH } from '../constants/layout';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import { getClientPhoneSearchText } from '../utils/clientPhones';
 import { getClientAddressSearchText, sanitizeAddressByDay } from '../utils/clientAddresses';
-import { getClientProductsForDay, isClientStarredOnDay } from '../utils/clientDays';
+import { clientVisitDays, getClientProductsForDay, isClientStarredOnDay } from '../utils/clientDays';
 import { useContentRail } from '../stores/contentRailStore';
 
 type ListItem =
@@ -83,13 +81,10 @@ interface SectionHeaderProps {
   title: string;
   count: number;
   isToday: boolean;
-  colors: ThemeColors;
-  fontScale: number;
-  isWide?: boolean;
+  styles: ReturnType<typeof getStyles>;
 }
 
-const SectionHeader = React.memo<SectionHeaderProps>(({ title, count, isToday, colors, fontScale, isWide = false }) => {
-  const styles = useMemo(() => getStyles(colors, fontScale, isWide), [colors, fontScale, isWide]);
+const SectionHeader = React.memo<SectionHeaderProps>(({ title, count, isToday, styles }) => {
   return (
     <View style={[styles.sectionHeader, isToday && styles.sectionHeaderToday]}>
       <Text style={[styles.sectionHeaderText, isToday && styles.sectionHeaderTextToday]}>
@@ -121,8 +116,9 @@ const reorderLayoutAnimation = {
   update: { type: LayoutAnimation.Types.easeInEaseOut },
 };
 
+import HomeMoreSheet from '../components/HomeMoreSheet';
+import HomeFilterSheet from '../components/HomeFilterSheet';
 import DaySelector from '../components/DaySelector';
-import { ProductLabel } from '../components/ProductIcon';
 import DebouncedSearchInput, { DebouncedSearchInputHandle } from '../components/DebouncedSearchInput';
 import { usePaymentReminders } from '../hooks/usePaymentReminders';
 import { getAlarmPermissionIssue, requestNotificationPermission } from '../services/notifications';
@@ -259,7 +255,6 @@ const HomeScreen = () => {
 
   const navigation = useNavigation<any>();
   const { isAdmin, user, groupData, scopeReadVersion } = useAuthContext();
-  const catalogProducts = useProducts();
   const profileSwitcherVisible = useProfileStore((s) => s.switcherVisible);
   const setProfileSwitcherVisible = useProfileStore((s) => s.setSwitcherVisible);
   const clients = useClientsStore((s) => s.clients);
@@ -311,6 +306,8 @@ const HomeScreen = () => {
   const [, startTransition] = useTransition();
   const [showCompleted, setShowCompleted] = useState(false);
   const [editingClient, setEditingClient] = useState<Client | null>(null);
+  // Día de la visita que se tocó en el calendario; vacío desde la lista.
+  const [editingDay, setEditingDay] = useState('');
   const [productsClient, setProductsClient] = useState<Client | null>(null);
   const [notesClient, setNotesClient] = useState<Client | null>(null);
   const [debtClient, setDebtClient] = useState<Client | null>(null);
@@ -319,6 +316,7 @@ const HomeScreen = () => {
   const [showAddClientModal, setShowAddClientModal] = useState(false);
   const [showDebtsSheet, setShowDebtsSheet] = useState(false);
   const [showCalendar, setShowCalendar] = useState(false);
+  const [showMore, setShowMore] = useState(false);
   const searchInputRef = useRef<DebouncedSearchInputHandle>(null);
   const searchIconStyle = useMemo(() => [styles.searchIcon, { fontSize: 14 }], [styles.searchIcon]);
   const [showFilters, setShowFilters] = useState(false);
@@ -427,6 +425,10 @@ const HomeScreen = () => {
       return;
     }
     if (Math.abs(delta) < 1) return;
+    // El rebote al llegar al final no es deslizar hacia arriba: sin esto la
+    // cabecera reaparecía y tapaba la última tarjeta.
+    const { contentSize, layoutMeasurement } = event.nativeEvent;
+    if (delta < 0 && offset >= contentSize.height - layoutMeasurement.height) return;
 
     const direction: -1 | 1 = delta > 0 ? 1 : -1;
     if (lastScrollDirectionRef.current !== direction) {
@@ -443,10 +445,6 @@ const HomeScreen = () => {
       scrollDirectionDistanceRef.current = 0;
     }
   }, [requestCollapsibleHeaderVisible]);
-
-  const handleClientListBeginDrag = useCallback(() => {
-    if (showFilters) setShowFilters(false);
-  }, [showFilters]);
 
   const handleCollapsibleHeaderLayout = useCallback((event: LayoutChangeEvent) => {
     const nextHeight = Math.round(event.nativeEvent.layout.height);
@@ -481,9 +479,7 @@ const HomeScreen = () => {
   );
   // Both platforms float the header over the list and move it with native
   // transforms instead of animating its height: Android tracks the scroll
-  // position, iOS toggles by scroll direction. Keep the compact filter panel
-  // visible on both paths.
-  const compactFiltersOpen = isPhoneLandscape && showFilters;
+  // position, iOS toggles by scroll direction.
   const iosToggledHeaderTranslateY = useMemo(
     () => collapsibleHeaderProgress.interpolate({
       inputRange: [0, 1],
@@ -491,11 +487,9 @@ const HomeScreen = () => {
     }),
     [collapsibleHeaderProgress, collapsibleHeaderHeight],
   );
-  const headerTranslateY = compactFiltersOpen
-    ? -collapsibleHeaderHeight
-    : Platform.OS === 'android'
-      ? androidScrolledHeaderTranslateY
-      : iosToggledHeaderTranslateY;
+  const headerTranslateY = Platform.OS === 'android'
+    ? androidScrolledHeaderTranslateY
+    : iosToggledHeaderTranslateY;
   const androidHeaderOnScroll = useMemo(
     () => Animated.event(
       [{ nativeEvent: { contentOffset: { y: androidHeaderScrollY } } }],
@@ -503,7 +497,7 @@ const HomeScreen = () => {
     ),
     [androidHeaderScrollY],
   );
-  const listChromeHeight = (compactFiltersOpen ? 0 : collapsibleHeaderHeight) + stickyControlsHeight;
+  const listChromeHeight = collapsibleHeaderHeight + stickyControlsHeight;
   const clientListContentStyle = useMemo(
     () => [
       styles.listContent,
@@ -686,7 +680,8 @@ const HomeScreen = () => {
     });
   }, []);
 
-  const hasFreqFilter = [...activeFilters].some((f) => f.startsWith('freq_'));
+  const clearFilters = useCallback(() => setActiveFilters(new Set()), []);
+  const closeFilters = useCallback(() => setShowFilters(false), []);
 
   const allVisibleClients = useMemo(() => getVisibleClients(deferredDay), [getVisibleClients, deferredDay]);
   const completedClients = useMemo(() => getCompletedClients(deferredDay), [getCompletedClients, deferredDay]);
@@ -854,16 +849,19 @@ const HomeScreen = () => {
   );
 
   const handleDelete = useCallback(
-    (client: Client) => {
+    (client: Client, forDay?: string) => {
+      const day = forDay || selectedDayRef.current;
       Alert.alert(
-        client.isNote ? t('noteModal.deleteTitle') : t('home.removeFromList'),
-        client.isNote ? t('noteModal.deleteMessage') : t('home.removeFromListMsg'),
+        client.isNote ? t('noteModal.deleteTitle') : t('home.removeFromList', { day: getDayLabel(day) }),
+        client.isNote
+          ? t('noteModal.deleteMessage')
+          : t(clientVisitDays(client).length > 1 ? 'home.removeFromListKeepsDays' : 'home.removeFromListMsg'),
         [
           { text: t('cancel'), style: 'cancel' },
           {
             text: client.isNote ? t('noteModal.deleteAction') : t('home.remove'),
             style: client.isNote ? 'destructive' : 'default',
-            onPress: () => deleteFromDay(client.id, selectedDayRef.current),
+            onPress: () => deleteFromDay(client.id, day),
           },
         ],
       );
@@ -938,6 +936,7 @@ const HomeScreen = () => {
   );
 
   const pendingTransferCount = transfers.length;
+  const roomyActions = isWide || isPhoneLandscape;
 
   // Cuenta sin ninguna ficha real (las notas sueltas no cuentan): se muestra
   // la guía de primeros pasos y se esconden los atajos que todavía no sirven.
@@ -1061,7 +1060,15 @@ const HomeScreen = () => {
   // keystrokes, "Listo", header toggles) no longer re-render closed modals.
   const closeProductsModal = useCallback(() => setProductsClient(null), []);
   const closeNotesModal = useCallback(() => setNotesClient(null), []);
-  const closeEditModal = useCallback(() => setEditingClient(null), []);
+  const closeEditModal = useCallback(() => {
+    setEditingClient(null);
+    setEditingDay('');
+  }, []);
+  // Desde el calendario o Transferencias se abre a alguien que puede no
+  // visitarse el día elegido en Inicio: la edición trabaja sobre un día suyo.
+  const editingVisitDays = editingClient ? clientVisitDays(editingClient) : [];
+  const editingScheduledDay = [editingDay, deferredDay].find((day) => editingVisitDays.includes(day))
+    || editingVisitDays[0] || deferredDay;
   const closeDebtModal = useCallback(() => setDebtClient(null), []);
   const closeAddClientModal = useCallback(() => setShowAddClientModal(false), []);
   const closeDebtsSheet = useCallback(() => setShowDebtsSheet(false), []);
@@ -1079,6 +1086,23 @@ const HomeScreen = () => {
   const closeAlarmPicker = useCallback(() => setAlarmPromptClient(null), []);
   const closeProfileSwitcher = useCallback(() => setProfileSwitcherVisible(false), [setProfileSwitcherVisible]);
   const closeCalendar = useCallback(() => setShowCalendar(false), []);
+  // iOS no presenta un modal mientras otro se está cerrando.
+  const editFromCalendar = useCallback((client: Client, day: string) => {
+    const open = () => {
+      setEditingDay(client.isNote ? '' : day);
+      setEditingClient(client);
+    };
+    setShowCalendar(false);
+    if (Platform.OS === 'ios') setTimeout(open, 350);
+    else open();
+  }, []);
+  const closeMore = useCallback(() => setShowMore(false), []);
+  // iOS no presenta un modal mientras otro se está cerrando.
+  const leaveMore = (open: () => void) => {
+    setShowMore(false);
+    if (Platform.OS === 'ios') setTimeout(open, 350);
+    else open();
+  };
   const openDebtsSheet = useCallback(() => setShowDebtsSheet(true), []);
   const reminderProfiles = useProfileStore((s) => s.profiles);
   const reminderProfile = useProfileStore((s) => s.activeProfile);
@@ -1223,9 +1247,7 @@ const HomeScreen = () => {
             title={item.title}
             count={item.count}
             isToday={item.isToday}
-            colors={colors}
-            fontScale={fontScale}
-            isWide={isWide}
+            styles={styles}
           />
         );
       }
@@ -1267,9 +1289,8 @@ const HomeScreen = () => {
     },
     [
       stableHandlers,
-      colors,
+      styles,
       fontScale,
-      isWide,
       wideCard,
       isAdmin,
       deferredDay,
@@ -1330,9 +1351,7 @@ const HomeScreen = () => {
               title={item.title}
               count={item.count}
               isToday={item.isToday}
-              colors={colors}
-              fontScale={fontScale}
-              isWide={isWide}
+              styles={styles}
             />
           </View>
         );
@@ -1378,9 +1397,6 @@ const HomeScreen = () => {
       );
     },
     [
-      colors,
-      fontScale,
-      isWide,
       gridFontScale,
       isAdmin,
       deferredDay,
@@ -1411,7 +1427,7 @@ const HomeScreen = () => {
   const isSearching = !!debouncedSearchTerm || activeFilters.size > 0;
   const listEmptyComponent = isSearching ? (
     <View style={styles.emptyContainer}>
-      <Text style={{ fontSize: 40, marginBottom: 8 }}>🔍</Text>
+      <Ionicons name="search-outline" size={chromeSize(40)} color={colors.textHint} style={styles.emptyIcon} />
       <Text style={styles.emptyText}>{t('home.noSearchResults')}</Text>
       <Text style={styles.emptySubtext}>{t('home.noSearchResultsSubtitle')}</Text>
     </View>
@@ -1437,7 +1453,7 @@ const HomeScreen = () => {
     </View>
   ) : (
     <View style={styles.emptyContainer}>
-      <Text style={{ fontSize: 40, marginBottom: 8 }}>📋</Text>
+      <Ionicons name="calendar-clear-outline" size={chromeSize(40)} color={colors.textHint} style={styles.emptyIcon} />
       <Text style={styles.emptyText}>{t('home.noClients', { day: selectedDay })}</Text>
       <Text style={styles.emptySubtext}>{t('home.noClientsSubtitle')}</Text>
       <TouchableOpacity
@@ -1463,7 +1479,8 @@ const HomeScreen = () => {
           activeOpacity={0.7}
         >
           <Text style={styles.completedTitle}>
-            {showCompleted ? '▼' : '▶'} {t('home.completed')} ({completedClients.length})
+            {t('home.completed')} ({completedClients.length}){' '}
+            <Ionicons name={showCompleted ? 'chevron-up' : 'chevron-down'} size={chromeSize(15)} />
           </Text>
         </TouchableOpacity>
         {showCompleted && (
@@ -1497,7 +1514,7 @@ const HomeScreen = () => {
               }}
               activeOpacity={0.7}
             >
-              <Text style={styles.deleteAllBtnText}>🗑️ {t('home.deleteAll')}</Text>
+              <Text style={styles.deleteAllBtnText}>{t('home.deleteAll')}</Text>
             </TouchableOpacity>
           </>
         )}
@@ -1595,12 +1612,10 @@ const HomeScreen = () => {
                   )}
                 </TouchableOpacity>
                 )}
-              </View>
 
-              {showSecondaryActions && (
-              <View style={styles.actionCompactShortcutRow}>
+                {showSecondaryActions && (
                 <TouchableOpacity
-                  style={styles.actionCompactShortcut}
+                  style={[styles.actionCompactButton, styles.actionCompactNeutral]}
                   onPress={() => {
                     hapticSelection();
                     setShowNoteModal(true);
@@ -1609,12 +1624,44 @@ const HomeScreen = () => {
                   accessibilityRole="button"
                   accessibilityLabel={t('home.newNote')}
                 >
-                  <Ionicons name="document-text-outline" size={chromeSize(16)} color={colors.warningDarker} />
-                  <Text style={styles.actionCompactShortcutText} numberOfLines={1}>
+                  <Ionicons name="document-text-outline" size={chromeSize(17)} color={colors.warningDarker} />
+                  <Text style={styles.actionCompactNeutralText} numberOfLines={1}>
                     {t('home.note')}
                   </Text>
                 </TouchableOpacity>
+                )}
 
+                {showSecondaryActions && !roomyActions && (
+                <TouchableOpacity
+                  style={[styles.actionCompactButton, styles.actionCompactNeutral]}
+                  onPress={() => {
+                    hapticSelection();
+                    setShowMore(true);
+                  }}
+                  activeOpacity={0.72}
+                  accessibilityRole="button"
+                  accessibilityLabel={pendingTransferCount > 0
+                    ? `${t('home.more')}. ${t('home.transfers')}: ${pendingTransferCount}`
+                    : t('home.more')}
+                >
+                  <Ionicons name="ellipsis-horizontal" size={chromeSize(17)} color={colors.textSecondary} />
+                  <Text style={styles.actionCompactNeutralText} numberOfLines={1}>
+                    {t('home.more')}
+                  </Text>
+                  {pendingTransferCount > 0 && (
+                    <View style={[styles.actionCompactBadge, styles.actionCompactTransferBadge]}>
+                      <Text style={styles.actionCompactBadgeText}>
+                        {pendingTransferCount > 99 ? '99+' : pendingTransferCount}
+                      </Text>
+                    </View>
+                  )}
+                </TouchableOpacity>
+                )}
+              </View>
+
+              {/* Con lugar de sobra van a la vista; en el teléfono, dentro de «Más». */}
+              {showSecondaryActions && roomyActions && (
+              <View style={styles.actionCompactShortcutRow}>
                 <TouchableOpacity
                   style={styles.actionCompactShortcut}
                   onPress={() => {
@@ -1684,143 +1731,19 @@ const HomeScreen = () => {
             iconStyle={searchIconStyle}
             inputStyle={styles.searchInput}
             clearButtonStyle={styles.clearBtn}
-            clearTextStyle={styles.clearBtnText}
           />
           <TouchableOpacity
-            style={[styles.filterToggleBtn, showFilters && styles.filterToggleBtnActive]}
-            onPress={() => {
-              setShowFilters(!showFilters);
-              if (isPhoneLandscape) setCollapsibleHeaderVisible(showFilters);
-            }}
+            style={[styles.filterToggleBtn, activeFilters.size > 0 && styles.filterToggleBtnActive]}
+            onPress={() => setShowFilters(true)}
             accessibilityRole="button"
             accessibilityLabel={t('home.filters')}
-            accessibilityState={{ expanded: showFilters }}
+            accessibilityValue={activeFilters.size > 0 ? { text: String(activeFilters.size) } : undefined}
           >
-            <Text style={[styles.filterToggleText, showFilters && styles.filterToggleTextActive]}>
+            <Text style={[styles.filterToggleText, activeFilters.size > 0 && styles.filterToggleTextActive]}>
               {t('home.filters')}{activeFilters.size > 0 ? ` (${activeFilters.size})` : ''}
             </Text>
           </TouchableOpacity>
         </View>
-        {showFilters && (
-          <View style={[
-            styles.filtersPanel,
-            contentRail.rail,
-            isPhoneLandscape && { maxHeight: Math.round(screenHeight * 0.4) },
-          ]}>
-            <View style={styles.filtersPanelHeader}>
-              <View style={styles.filtersPanelTitleRow}>
-                <Ionicons name="options-outline" size={chromeSize(18)} color={colors.primary} />
-                <Text style={styles.filtersPanelTitle}>{t('home.filters')}</Text>
-                {activeFilters.size > 0 && (
-                  <View style={styles.filtersActiveBadge}>
-                    <Text style={styles.filtersActiveBadgeText}>{activeFilters.size}</Text>
-                  </View>
-                )}
-              </View>
-            </View>
-            <ScrollView
-              style={styles.filtersScroll}
-              contentContainerStyle={styles.filtersScrollContent}
-              showsVerticalScrollIndicator
-              nestedScrollEnabled
-              keyboardShouldPersistTaps="handled"
-            >
-              <View style={styles.filterGroup}>
-                <View style={styles.filterGroupHeader}>
-                  <Ionicons name="person-outline" size={chromeSize(15)} color={colors.textHint} />
-                  <Text style={styles.filterSectionTitle}>{t('home.filterType')}</Text>
-                </View>
-                <View style={styles.filterChipsRow}>
-                  <TouchableOpacity
-                    style={[styles.filterChip, activeFilters.has('once_starred') && styles.filterChipActive]}
-                    onPress={() => toggleFilter('once_starred')}
-                    accessibilityRole="button"
-                    accessibilityLabel={t('home.filterOnceStarred')}
-                    accessibilityState={{ selected: activeFilters.has('once_starred') }}
-                  >
-                    <Text style={[styles.filterChipText, activeFilters.has('once_starred') && styles.filterChipTextActive]}>
-                      ⭐ {t('home.filterOnceStarred')}
-                    </Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    style={[styles.filterChip, activeFilters.has('con_deuda') && styles.filterChipActive]}
-                    onPress={() => toggleFilter('con_deuda')}
-                    accessibilityRole="button"
-                    accessibilityLabel={t('home.filterWithDebt')}
-                    accessibilityState={{ selected: activeFilters.has('con_deuda') }}
-                  >
-                    <Text style={[styles.filterChipText, activeFilters.has('con_deuda') && styles.filterChipTextActive]}>
-                      💰 {t('home.filterWithDebt')}
-                    </Text>
-                  </TouchableOpacity>
-                </View>
-              </View>
-
-              <View style={styles.filterGroup}>
-                <View style={styles.filterGroupHeader}>
-                  <Ionicons name="repeat-outline" size={chromeSize(15)} color={colors.textHint} />
-                  <Text style={styles.filterSectionTitle}>{t('home.filterFrequency')}</Text>
-                </View>
-                <View style={styles.filterChipsRow}>
-                  <TouchableOpacity
-                    style={[styles.filterChip, !hasFreqFilter && styles.filterChipActive]}
-                    onPress={clearFreqFilters}
-                    accessibilityRole="button"
-                    accessibilityLabel={t('home.filterFreqAll')}
-                    accessibilityState={{ selected: !hasFreqFilter }}
-                  >
-                    <Text style={[styles.filterChipText, !hasFreqFilter && styles.filterChipTextActive]}>
-                      {t('home.filterFreqAll')}
-                    </Text>
-                  </TouchableOpacity>
-                  {(['weekly', 'biweekly', 'triweekly', 'monthly', 'once'] as const).map((freq) => (
-                    <TouchableOpacity
-                      key={freq}
-                      style={[styles.filterChip, activeFilters.has(`freq_${freq}`) && styles.filterChipActive]}
-                      onPress={() => toggleFilter(`freq_${freq}`)}
-                      accessibilityRole="button"
-                      accessibilityLabel={t(`freq.${freq}`)}
-                      accessibilityState={{ selected: activeFilters.has(`freq_${freq}`) }}
-                    >
-                      <Text style={[styles.filterChipText, activeFilters.has(`freq_${freq}`) && styles.filterChipTextActive]}>
-                        📆 {t(`freq.${freq}`)}
-                      </Text>
-                    </TouchableOpacity>
-                  ))}
-                </View>
-              </View>
-
-              <View style={styles.filterGroup}>
-                <View style={styles.filterGroupHeader}>
-                  <Ionicons name="cube-outline" size={chromeSize(15)} color={colors.textHint} />
-                  <Text style={styles.filterSectionTitle}>{t('home.filterProducts')}</Text>
-                  <View style={styles.filterGroupCountBadge}>
-                    <Text style={styles.filterGroupCountText}>{catalogProducts.length}</Text>
-                  </View>
-                </View>
-                <View style={styles.filterChipsRow}>
-                  {catalogProducts.map((p) => (
-                    <TouchableOpacity
-                      key={p.id}
-                      style={[styles.filterChip, activeFilters.has(p.id) && styles.filterChipActive]}
-                      onPress={() => toggleFilter(p.id)}
-                      accessibilityRole="button"
-                      accessibilityLabel={p.short}
-                      accessibilityState={{ selected: activeFilters.has(p.id) }}
-                    >
-                      <ProductLabel
-                        value={p.emoji}
-                        label={p.short}
-                        size={Math.round((isWide ? 15 : 14) * fontScale)}
-                        style={[styles.filterChipText, activeFilters.has(p.id) && styles.filterChipTextActive]}
-                      />
-                    </TouchableOpacity>
-                  ))}
-                </View>
-              </View>
-            </ScrollView>
-          </View>
-        )}
           </View>
         </Animated.View>
         {/* Al cambiar de reparto, mantener la cabecera y la navegación activas.
@@ -1846,7 +1769,6 @@ const HomeScreen = () => {
             contentContainerStyle={clientListContentStyle}
             onScroll={Platform.OS === 'android' ? androidHeaderOnScroll : handleClientListScroll}
             scrollEventThrottle={16}
-            onScrollBeginDrag={handleClientListBeginDrag}
             keyboardShouldPersistTaps={androidListKeyboardTaps}
             initialNumToRender={12}
             maxToRenderPerBatch={12}
@@ -1872,7 +1794,6 @@ const HomeScreen = () => {
             renderItem={renderListItem}
             onScroll={Platform.OS === 'android' ? androidHeaderOnScroll : handleClientListScroll}
             scrollEventThrottle={16}
-            onScrollBeginDrag={handleClientListBeginDrag}
             keyboardShouldPersistTaps={androidListKeyboardTaps}
             style={{ flex: 1 }}
             contentContainerStyle={clientListContentStyle}
@@ -1920,8 +1841,10 @@ const HomeScreen = () => {
         allClients={clients}
         onSave={updateClient}
         onClose={closeEditModal}
-        onRemoveFromDay={handleDelete}
-        scheduledDay={deferredDay}
+        onRemoveFromDay={editingVisitDays.length > 0
+          ? (client) => handleDelete(client, editingScheduledDay)
+          : undefined}
+        scheduledDay={editingScheduledDay}
         showClientInfo
         hideOrderDetails
       />
@@ -2018,10 +1941,31 @@ const HomeScreen = () => {
         onClose={closeProfileSwitcher}
       />
 
-      {/* Calendario (solo vista del mes) */}
+      <HomeFilterSheet
+        visible={showFilters}
+        activeFilters={activeFilters}
+        resultCount={visibleClients.length}
+        onToggle={toggleFilter}
+        onClearFrequency={clearFreqFilters}
+        onClearAll={clearFilters}
+        onClose={closeFilters}
+        fontScale={fontScale}
+      />
+
+      <HomeMoreSheet
+        visible={showMore}
+        pendingTransferCount={pendingTransferCount}
+        onTransfers={() => leaveMore(() => setShowTransfersSheet(true))}
+        onCalendar={() => leaveMore(() => setShowCalendar(true))}
+        onClose={closeMore}
+        fontScale={fontScale}
+      />
+
+      {/* Calendario: visitas, notas y cobros de cada día */}
       <CalendarModal
         visible={showCalendar}
         onClose={closeCalendar}
+        onEditClient={editFromCalendar}
       />
     </View>
   );
@@ -2116,6 +2060,8 @@ const getStyles = (
     gap: s(3),
   },
   actionCompactClient: {
+    // El texto más largo de la fila.
+    flex: 1.5,
     backgroundColor: colors.primaryLighter,
     borderColor: colors.primaryLight,
   },
@@ -2209,8 +2155,8 @@ const getStyles = (
     alignItems: 'center',
     backgroundColor: colors.sectionBackground,
     borderRadius: s(10),
-    paddingHorizontal: s(10),
-    height: s(38),
+    paddingHorizontal: s(12),
+    height: s(44),
   },
   searchIcon: {
     fontSize: s(16),
@@ -2225,14 +2171,11 @@ const getStyles = (
   clearBtn: {
     padding: s(10),
   },
-  clearBtnText: {
-    fontSize: s(16),
-    color: colors.textHint,
-  },
   filterToggleBtn: {
     backgroundColor: colors.sectionBackground,
     paddingHorizontal: s(12),
-    paddingVertical: isWide ? s(10) : s(8),
+    minHeight: s(44),
+    justifyContent: 'center',
     borderRadius: s(10),
     borderWidth: 1,
     borderColor: 'transparent',
@@ -2248,115 +2191,6 @@ const getStyles = (
   },
   filterToggleTextActive: {
     color: colors.primary,
-  },
-  filtersPanel: {
-    width: '100%',
-    maxWidth: WIDE_CONTENT_MAX_WIDTH,
-    alignSelf: 'center',
-    marginTop: s(10),
-    maxHeight: isWide ? s(460) : s(320),
-    backgroundColor: colors.sectionBackground,
-    borderWidth: 1,
-    borderColor: colors.cardBorder,
-    borderRadius: s(14),
-    padding: s(10),
-    overflow: 'hidden',
-  },
-  filtersPanelHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingBottom: s(8),
-    marginBottom: s(8),
-    borderBottomWidth: 1,
-    borderBottomColor: colors.cardBorder,
-  },
-  filtersPanelTitleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: s(7),
-  },
-  filtersPanelTitle: {
-    fontSize: isWide ? s(17) : s(16),
-    fontWeight: '800',
-    color: colors.textPrimary,
-  },
-  filtersActiveBadge: {
-    minWidth: s(22),
-    height: s(22),
-    borderRadius: s(11),
-    paddingHorizontal: s(6),
-    backgroundColor: colors.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  filtersActiveBadgeText: {
-    fontSize: s(12),
-    fontWeight: '800',
-    color: colors.textWhite,
-  },
-  filtersScroll: {
-    flexShrink: 1,
-  },
-  filtersScrollContent: {
-    gap: s(8),
-    paddingBottom: s(2),
-  },
-  filterGroup: {
-    backgroundColor: colors.card,
-    borderWidth: 1,
-    borderColor: colors.cardBorder,
-    borderRadius: s(12),
-    padding: s(10),
-  },
-  filterGroupHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: s(6),
-    marginBottom: s(8),
-  },
-  filterSectionTitle: {
-    fontSize: isWide ? s(14) : s(13),
-    fontWeight: '800',
-    color: colors.textHint,
-  },
-  filterGroupCountBadge: {
-    minWidth: s(20),
-    height: s(20),
-    paddingHorizontal: s(5),
-    borderRadius: s(10),
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.sectionBackground,
-  },
-  filterGroupCountText: {
-    fontSize: s(11),
-    fontWeight: '800',
-    color: colors.textMuted,
-  },
-  filterChipsRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: s(6),
-  },
-  filterChip: {
-    backgroundColor: colors.sectionBackground,
-    paddingHorizontal: s(12),
-    paddingVertical: isWide ? s(8) : s(6),
-    borderRadius: s(20),
-    borderWidth: 1,
-    borderColor: colors.cardBorder,
-  },
-  filterChipActive: {
-    backgroundColor: colors.primaryLight,
-    borderColor: colors.primary,
-  },
-  filterChipText: {
-    fontSize: isWide ? s(15) : s(14),
-    fontWeight: '600',
-    color: colors.textSecondary,
-  },
-  filterChipTextActive: {
-    color: colors.primaryText,
   },
   listContent: {
     width: '100%',
@@ -2425,9 +2259,8 @@ const getStyles = (
     alignItems: 'center',
     marginTop: 80,
   },
-  emptyEmoji: {
-    fontSize: s(48),
-    marginBottom: 12,
+  emptyIcon: {
+    marginBottom: s(8),
   },
   emptyText: {
     fontSize: s(17),

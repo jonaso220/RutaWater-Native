@@ -31,17 +31,23 @@ export interface Profile {
   isOwner?: boolean; // true si el usuario actual es dueño/admin del perfil
 }
 
+/** Lo que devuelve el servidor al crear un reparto, antes de que llegue por Firestore. */
+export interface CreatedProfile {
+  id: string;
+  name: string;
+  code?: string;
+}
+
 interface ProfileStore {
   profiles: Profile[];
   activeProfileId: string;
   activeProfile: Profile | null;
   loaded: boolean;
   setActiveProfile: (id: string) => Promise<void>;
-  createProfile: (name: string) => Promise<void>;
+  createProfile: (name: string) => Promise<CreatedProfile | null>;
   renameProfile: (id: string, name: string) => Promise<void>;
   deleteProfile: (id: string) => Promise<void>;
   // Sharing
-  joinProfile: (code: string) => Promise<'ok' | 'not_found' | 'already' | 'error'>;
   leaveProfile: (id: string) => Promise<void>;
   removeMember: (profileId: string, uid: string) => Promise<void>;
   // UI: visibilidad del gestor de repartos (abierto desde el header del Inicio).
@@ -59,10 +65,9 @@ export const useProfileStore = create<ProfileStore>()((set) => ({
   activeProfile: null,
   loaded: false,
   setActiveProfile: noop,
-  createProfile: noop,
+  createProfile: async () => null,
   renameProfile: noop,
   deleteProfile: noop,
-  joinProfile: async () => 'error' as const,
   leaveProfile: noop,
   removeMember: noop,
   switcherVisible: false,

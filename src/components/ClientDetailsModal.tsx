@@ -10,12 +10,28 @@ import { getClientPhones } from '../utils/clientPhones';
 import { normalizeGoogleMapsLink } from '../utils/googleMapsLink';
 import { buildClientShareMessage, sanitizeClientBillingInfo } from '../utils/clientBillingInfo';
 
+export interface ClientDetailsAction {
+  key: string;
+  icon: string;
+  label: string;
+  onPress: () => void;
+  color?: string;
+}
+
 interface ClientDetailsModalProps {
   visible: boolean;
   client: Client;
   onClose: () => void;
   // Abre la edición del cliente para completar RUT / razón social / email.
   onEdit?: () => void;
+  // Texto del botón de editar; sin esto invita a completar el RUT.
+  editLabel?: string;
+  // Debajo del nombre, en lugar de «Datos del cliente»: frecuencia y días.
+  summary?: string;
+  // Accesos rápidos arriba de los datos (el Directorio los trae acá).
+  actions?: ClientDetailsAction[];
+  // Contenido extra debajo de los accesos (foto de la casa).
+  extra?: React.ReactNode;
   fontScale?: number;
 }
 
@@ -24,6 +40,10 @@ const ClientDetailsModal: React.FC<ClientDetailsModalProps> = ({
   client,
   onClose,
   onEdit,
+  editLabel,
+  summary,
+  actions,
+  extra,
   fontScale = 1,
 }) => {
   const { colors } = useTheme();
@@ -79,7 +99,7 @@ const ClientDetailsModal: React.FC<ClientDetailsModalProps> = ({
           <View style={styles.header}>
             <View style={styles.headerText}>
               <Text style={styles.title} numberOfLines={2}>{(client.name || '').trim()}</Text>
-              <Text style={styles.subtitle}>{t('clientBilling.detailsTitle')}</Text>
+              <Text style={styles.subtitle}>{summary || t('clientBilling.detailsTitle')}</Text>
             </View>
             <TouchableOpacity
               style={styles.closeButton}
@@ -92,6 +112,31 @@ const ClientDetailsModal: React.FC<ClientDetailsModalProps> = ({
           </View>
 
           <ScrollView style={styles.body} bounces={false}>
+            {!!actions?.length && (
+              <View style={styles.actions}>
+                {actions.map((action) => (
+                  <TouchableOpacity
+                    key={action.key}
+                    style={styles.action}
+                    onPress={action.onPress}
+                    accessibilityRole="button"
+                    accessibilityLabel={action.label}
+                  >
+                    <Ionicons name={action.icon} size={s(22)} color={action.color || colors.primary} />
+                    <Text
+                      style={[styles.actionLabel, !!action.color && { color: action.color }]}
+                      numberOfLines={1}
+                      adjustsFontSizeToFit
+                      minimumFontScale={0.8}
+                    >
+                      {action.label}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            )}
+            {!!extra && <View style={styles.extra}>{extra}</View>}
+
             {/* RUT destacado: es el dato que más se copia para facturar */}
             <View style={[styles.rutCard, !billing.rut && styles.rutCardEmpty]}>
               <Text style={styles.rutLabel}>{t('clientBilling.rut')}</Text>
@@ -132,11 +177,11 @@ const ClientDetailsModal: React.FC<ClientDetailsModalProps> = ({
               style={styles.editButton}
               onPress={handleEdit}
               accessibilityRole="button"
-              accessibilityLabel={t('clientBilling.editData')}
+              accessibilityLabel={editLabel || t('clientBilling.editData')}
             >
               <Ionicons name="create-outline" size={s(18)} color={colors.primary} />
               <Text style={styles.editButtonText}>
-                {billing.rut ? t('clientBilling.editData') : t('clientBilling.addRut')}
+                {editLabel || (billing.rut ? t('clientBilling.editData') : t('clientBilling.addRut'))}
               </Text>
             </TouchableOpacity>
           )}
@@ -209,6 +254,32 @@ const getStyles = (colors: ThemeColors, scale: number) => {
     },
     body: {
       flexGrow: 0,
+    },
+    actions: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: s(8),
+      marginBottom: s(10),
+    },
+    action: {
+      flexGrow: 1,
+      flexBasis: '30%',
+      minHeight: s(62),
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: s(4),
+      paddingHorizontal: s(6),
+      borderRadius: s(12),
+      backgroundColor: colors.sectionBackground,
+    },
+    actionLabel: {
+      color: colors.textSecondary,
+      fontSize: s(13),
+      fontWeight: '600',
+    },
+    extra: {
+      flexDirection: 'row',
+      marginBottom: s(12),
     },
     rutCard: {
       backgroundColor: colors.primaryLighter,

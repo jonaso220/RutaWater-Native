@@ -34,6 +34,11 @@ export const getProductShort = (id: string): string => {
 // en español; getDayLabel es solo para display.
 export const ALL_DAYS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
 
+/** Los días en el orden de la semana; se guardan en el que se fueron eligiendo. */
+export const sortDays = (days: string[] = []): string[] => (
+  [...days].sort((a, b) => ALL_DAYS.indexOf(a) - ALL_DAYS.indexOf(b))
+);
+
 export const getDayLabel = (day: string): string => {
   const idx = getDayIndex(day);
   if (idx === -1) return day;

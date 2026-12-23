@@ -7,7 +7,12 @@ import { API_ENDPOINTS } from '../config/api';
 import { reportError } from '../lib/crashReporting';
 import i18n from '../i18n';
 import { recoverProfileIndex } from '../services/profileIndexRecovery';
-import { Profile, ProfileMember, PRIMARY_PROFILE_ID } from '../stores/profileStore';
+import {
+  CreatedProfile,
+  Profile,
+  ProfileMember,
+  PRIMARY_PROFILE_ID,
+} from '../stores/profileStore';
 import { switchProfileOptimistically } from '../utils/profileSwitch';
 
 const PROFILE_INDEX_REQUEST_TIMEOUT_MS = 10_000;
@@ -57,6 +62,52 @@ export const useProfiles = (
     profile.ownerId === userId && (!profile.code || !profile.members?.[userId]),
   );
 
+  const setActiveProfile = useCallback(
+    async (id: string) => {
+      if (!userId) return;
+      try {
+        await switchProfileOptimistically({
+          nextId: id,
+          getCurrentId: () => activeProfileIdRef.current,
+          applyId: (nextId) => {
+            activeProfileIdRef.current = nextId;
+            setActiveProfileId(nextId);
+          },
+          persistId: (nextId) => db
+            .collection('users')
+            .doc(userId)
+            .set({ activeProfileId: nextId }, { merge: true }),
+        });
+      } catch (e) {
+        reportError(e, 'Error setting active profile');
+        throw e;
+      }
+    },
+    [userId],
+  );
+
+  /**
+   * Si el dueño quitó a esta persona o borró el reparto que estaba usando, la
+   * app quedaría mostrando un reparto vacío y sin nombre. Vuelve al principal,
+   * pero solo cuando el servidor confirma que ya no tiene acceso.
+   */
+  const leaveIfAccessWasLost = useCallback(
+    async (id: string) => {
+      if (!userId || activeProfileIdRef.current !== id) return;
+      try {
+        const doc = await db.collection('profiles').doc(id).get({ source: 'server' });
+        const data = doc.data();
+        const isMember = Array.isArray(data?.memberUids) && data.memberUids.includes(userId);
+        if (isMember && (data?.lifecycleState || 'active') === 'active') return;
+      } catch (error) {
+        if ((error as { code?: string })?.code !== 'firestore/permission-denied') return;
+      }
+      if (auth().currentUser?.uid !== userId || activeProfileIdRef.current !== id) return;
+      await setActiveProfile(PRIMARY_PROFILE_ID).catch(() => undefined);
+    },
+    [userId, setActiveProfile],
+  );
+
   // Los perfiles se cargan por IDs cacheados y cada documento vuelve a validar
   // memberUids en las reglas. Firestore no puede demostrar de forma segura una
   // regla de membresía para una query `array-contains`, por eso nunca abrimos el
@@ -83,6 +134,7 @@ export const useProfiles = (
           const lifecycleState = data?.lifecycleState || 'active';
           if (!doc.exists || !data || lifecycleState !== 'active' || !memberUids.includes(userId)) {
             byId.delete(id);
+            void leaveIfAccessWasLost(id);
           } else {
             byId.set(id, {
               id,
@@ -102,10 +154,26 @@ export const useProfiles = (
           // harmless: canonical rules deny the document and it disappears.
           byId.delete(id);
           emit();
+          void leaveIfAccessWasLost(id);
         },
       ));
     return () => unsubscribers.forEach((unsubscribe) => unsubscribe());
-  }, [loaded, profileIdsInitialized, storedProfileIds, userId]);
+  }, [loaded, profileIdsInitialized, storedProfileIds, userId, leaveIfAccessWasLost]);
+
+  // El reparto activo ya no está en la lista: no hay quien escuche ese documento.
+  useEffect(() => {
+    if (!userId || !loaded || !profileIdsInitialized || profileIndexVersion < 1) return;
+    if (activeProfileId === PRIMARY_PROFILE_ID || storedProfileIds.includes(activeProfileId)) return;
+    void leaveIfAccessWasLost(activeProfileId);
+  }, [
+    activeProfileId,
+    leaveIfAccessWasLost,
+    loaded,
+    profileIdsInitialized,
+    profileIndexVersion,
+    storedProfileIds,
+    userId,
+  ]);
 
   // Perfil activo + nombre del Reparto 1, desde el doc del usuario.
   useEffect(() => {
@@ -240,7 +308,7 @@ export const useProfiles = (
       name: primaryName || i18n.t('settings.defaultPrimaryProfile'),
       isPrimary: true,
       scopeGroupId: groupId, // undefined => scope por userId (sin cambios)
-      isOwner: true, // Reparto 1 se comparte vía Grupo familiar (en Ajustes), no acá
+      isOwner: true, // Reparto 1 se comparte con el código del grupo, no con uno propio
     }),
     [primaryName, groupId],
   );
@@ -262,34 +330,10 @@ export const useProfiles = (
     [profiles, activeProfileId, primary],
   );
 
-  const setActiveProfile = useCallback(
-    async (id: string) => {
-      if (!userId) return;
-      try {
-        await switchProfileOptimistically({
-          nextId: id,
-          getCurrentId: () => activeProfileIdRef.current,
-          applyId: (nextId) => {
-            activeProfileIdRef.current = nextId;
-            setActiveProfileId(nextId);
-          },
-          persistId: (nextId) => db
-            .collection('users')
-            .doc(userId)
-            .set({ activeProfileId: nextId }, { merge: true }),
-        });
-      } catch (e) {
-        reportError(e, 'Error setting active profile');
-        throw e;
-      }
-    },
-    [userId],
-  );
-
   const createProfile = useCallback(
-    async (name: string) => {
+    async (name: string): Promise<CreatedProfile | null> => {
       const n = name.trim();
-      if (!n || !userId) return;
+      if (!n || !userId) return null;
       try {
         const currentUser = auth().currentUser;
         if (!currentUser || currentUser.uid !== userId) throw new Error('PROFILE_CREATE_AUTH_CHANGED');
@@ -304,44 +348,17 @@ export const useProfiles = (
           },
           body: JSON.stringify({ name: n, requestId }),
         });
-        const payload = await response.json().catch(() => ({})) as { status?: string };
+        const payload = await response.json().catch(() => ({})) as {
+          status?: string;
+          profileId?: string;
+          code?: string;
+        };
         if (!response.ok || payload.status !== 'ok') throw new Error('PROFILE_CREATE_FAILED');
         profileCreateRequestsRef.current.delete(n);
+        return payload.profileId ? { id: payload.profileId, name: n, code: payload.code } : null;
       } catch (e) {
         reportError(e, 'Error creating profile');
         throw e;
-      }
-    },
-    [userId],
-  );
-
-  const joinProfile = useCallback(
-    async (code: string): Promise<'ok' | 'not_found' | 'already' | 'error'> => {
-      const c = code.trim().toUpperCase();
-      if (!c || !userId) return 'error';
-      try {
-        const currentUser = auth().currentUser;
-        if (!currentUser) return 'error';
-        const token = await currentUser.getIdToken();
-        const response = await fetch(API_ENDPOINTS.joinProfile, {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${token}`,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({ code: c }),
-        });
-        const payload = await response.json().catch(() => ({})) as { status?: string };
-        if (
-          response.ok
-          && (payload.status === 'ok' || payload.status === 'not_found' || payload.status === 'already')
-        ) {
-          return payload.status;
-        }
-        return 'error';
-      } catch (e) {
-        reportError(e, 'Error joining profile');
-        return 'error';
       }
     },
     [userId],
@@ -464,7 +481,6 @@ export const useProfiles = (
     createProfile,
     renameProfile,
     deleteProfile,
-    joinProfile,
     leaveProfile,
     removeMember,
   };

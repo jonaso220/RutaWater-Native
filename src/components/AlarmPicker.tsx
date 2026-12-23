@@ -16,7 +16,7 @@ import { useLayout } from '../hooks/useLayout';
 import { useClientsStore } from '../stores/clientsStore';
 import { hapticLight } from '../utils/haptics';
 import { getAlarmScheduleIssue } from '../utils/helpers';
-import { formatShortDate } from '../utils/format';
+import { displayClientName, formatShortDate } from '../utils/format';
 import {
   getAlarmPermissionIssue,
   openExactAlarmPermissionSettings,
@@ -162,6 +162,9 @@ const AlarmPicker: React.FC<AlarmPickerProps> = ({ client, selectedDay, onClose 
       <View style={styles.alarmOverlay}>
         <View style={styles.alarmModal}>
           <Text style={styles.alarmTitle}>{t('home.selectTime')}</Text>
+          <Text style={styles.alarmSubtitle}>
+            {t('home.alarmHint', { name: displayClientName(client.name || '') })}
+          </Text>
           <DateTimePicker
             value={alarmTime}
             mode="time"
@@ -198,41 +201,41 @@ const getStyles = (colors: ThemeColors, scale: number = 1) => {
     },
     alarmModal: {
       backgroundColor: colors.card,
-      borderRadius: 16,
-      padding: 20,
+      borderRadius: s(20),
+      padding: s(20),
       maxWidth: 400,
       alignSelf: 'center',
       width: '100%',
     },
-    alarmTitle: {
-      fontSize: s(20),
-      fontWeight: '700',
-      color: colors.textPrimary,
+    alarmTitle: { fontSize: s(20), fontWeight: '800', color: colors.textPrimary, textAlign: 'center' },
+    alarmSubtitle: {
+      fontSize: s(15),
+      color: colors.textMuted,
       textAlign: 'center',
-      marginBottom: 8,
+      marginTop: s(2),
+      marginBottom: s(8),
     },
-    alarmActions: {
-      flexDirection: 'row',
-      justifyContent: 'flex-end',
-      gap: 8,
-      marginTop: 12,
-    },
+    alarmActions: { flexDirection: 'row', gap: s(10), marginTop: s(12) },
     alarmCancelBtn: {
-      paddingHorizontal: 20,
-      paddingVertical: 12,
-      borderRadius: 10,
+      flex: 1,
+      minHeight: s(48),
+      alignItems: 'center',
+      justifyContent: 'center',
+      borderRadius: s(12),
       backgroundColor: colors.sectionBackground,
+    },
+    alarmSaveBtn: {
+      flex: 1,
+      minHeight: s(48),
+      alignItems: 'center',
+      justifyContent: 'center',
+      borderRadius: s(12),
+      backgroundColor: colors.primary,
     },
     alarmCancelText: {
       fontSize: s(17),
       fontWeight: '600',
       color: colors.textMuted,
-    },
-    alarmSaveBtn: {
-      paddingHorizontal: 20,
-      paddingVertical: 12,
-      borderRadius: 10,
-      backgroundColor: colors.primary,
     },
     alarmSaveText: {
       fontSize: s(17),

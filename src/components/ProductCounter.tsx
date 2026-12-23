@@ -3,12 +3,11 @@ import { View, Text, ScrollView, StyleSheet } from 'react-native';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import { useTranslation } from 'react-i18next';
 import { Client } from '../types';
-import { useAllProducts } from '../stores/productCatalogStore';
 import { useTheme } from '../theme/ThemeContext';
 import { ThemeColors } from '../theme/colors';
 import { WIDE_CONTENT_MAX_WIDTH } from '../constants/layout';
 import { useContentRail } from '../stores/contentRailStore';
-import { calculateProductTotals } from '../utils/productCounter';
+import { useProductLoad } from '../hooks/useProductLoad';
 
 interface ProductCounterProps {
   clients: Client[];
@@ -26,28 +25,9 @@ const ProductCounter: React.FC<ProductCounterProps> = ({ clients, whenLabel, day
   const contentRail = useContentRail();
   const styles = React.useMemo(() => getStyles(colors, fontScale, compact), [colors, fontScale, compact]);
   const s = (v: number) => Math.round(v * fontScale);
-  // Existing scheduled quantities must remain in the truck load even after a
-  // product is hidden from pickers.
-  const products = useAllProducts();
+  const items = useProductLoad(clients, day);
 
-  const totals = React.useMemo(
-    () => calculateProductTotals(clients, products, day),
-    [clients, products, day],
-  );
-  const displayProductIds = React.useMemo(() => {
-    const knownIds = new Set(products.map((product) => product.id));
-    return [
-      ...products.map((product) => product.id),
-      ...Object.keys(totals).filter((productId) => !knownIds.has(productId)).sort(),
-    ];
-  }, [products, totals]);
-  const productsById = React.useMemo(
-    () => new Map(products.map((product) => [product.id, product])),
-    [products],
-  );
-
-  const hasAny = Object.values(totals).some((v) => v > 0);
-  if (!hasAny) return null;
+  if (items.length === 0) return null;
 
   return (
     <View style={styles.wrapper}>
@@ -73,26 +53,13 @@ const ProductCounter: React.FC<ProductCounterProps> = ({ clients, whenLabel, day
             <Text style={styles.whenText} numberOfLines={1}>{whenLabel}</Text>
           </View>
         </View>
-        {displayProductIds.map((productId) => {
-          if (totals[productId] <= 0) return null;
-          const product = productsById.get(productId);
-          const isSoda = productId === 'soda';
-          // Soda is delivered by the crate (6 sifones), so the crate count is the
-          // number actually loaded onto the truck — show it big, sifones in parens.
-          const bigValue = isSoda ? Math.ceil(totals[productId] / 6) : totals[productId];
-          const bigLabel = isSoda
-            ? t('productCounter.crate', { count: bigValue })
-            : product?.short || `${t('productCounter.notInCatalog')} · ${productId.slice(-4)}`;
-          return (
-            <View key={productId} style={styles.item}>
-              <Text style={styles.qty}>{bigValue}</Text>
-              <Text style={[styles.label, !product && styles.missingLabel]}>{bigLabel}</Text>
-              {isSoda && (
-                <Text style={styles.crateLabel}>({totals[productId]} {product?.short})</Text>
-              )}
-            </View>
-          );
-        })}
+        {items.map((item) => (
+          <View key={item.id} style={styles.item}>
+            <Text style={styles.qty}>{item.quantity}</Text>
+            <Text style={[styles.label, item.missing && styles.missingLabel]}>{item.label}</Text>
+            {!!item.detail && <Text style={styles.crateLabel}>{item.detail}</Text>}
+          </View>
+        ))}
       </ScrollView>
       </View>
     </View>

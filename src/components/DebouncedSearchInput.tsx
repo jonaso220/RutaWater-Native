@@ -8,13 +8,14 @@ import React, {
 } from 'react';
 import {
   StyleProp,
-  Text,
   TextInput,
   TextStyle,
   TouchableOpacity,
   View,
   ViewStyle,
 } from 'react-native';
+import Ionicons from 'react-native-vector-icons/Ionicons';
+import { useTranslation } from 'react-i18next';
 
 export interface DebouncedSearchInputHandle {
   clear: () => void;
@@ -29,7 +30,6 @@ interface DebouncedSearchInputProps {
   iconStyle: StyleProp<TextStyle>;
   inputStyle: StyleProp<TextStyle>;
   clearButtonStyle: StyleProp<ViewStyle>;
-  clearTextStyle: StyleProp<TextStyle>;
 }
 
 /**
@@ -46,11 +46,11 @@ const DebouncedSearchInput = forwardRef<DebouncedSearchInputHandle, DebouncedSea
   iconStyle,
   inputStyle,
   clearButtonStyle,
-  clearTextStyle,
 }, ref) => {
   const [value, setValue] = useState('');
   const onDebouncedChangeRef = useRef(onDebouncedChange);
   onDebouncedChangeRef.current = onDebouncedChange;
+  const { t } = useTranslation();
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const cancelPending = () => {
@@ -81,7 +81,7 @@ const DebouncedSearchInput = forwardRef<DebouncedSearchInputHandle, DebouncedSea
 
   return (
     <View style={wrapperStyle}>
-      <Text style={iconStyle}>🔍</Text>
+      <Ionicons name="search" size={18} color={placeholderTextColor} style={iconStyle} />
       <TextInput
         style={inputStyle}
         value={value}
@@ -91,8 +91,13 @@ const DebouncedSearchInput = forwardRef<DebouncedSearchInputHandle, DebouncedSea
         autoCorrect={false}
       />
       {value.length > 0 && (
-        <TouchableOpacity onPress={clear} style={clearButtonStyle}>
-          <Text style={clearTextStyle}>✕</Text>
+        <TouchableOpacity
+          onPress={clear}
+          style={clearButtonStyle}
+          accessibilityRole="button"
+          accessibilityLabel={t('directory.clearSearch')}
+        >
+          <Ionicons name="close" size={18} color={placeholderTextColor} />
         </TouchableOpacity>
       )}
     </View>

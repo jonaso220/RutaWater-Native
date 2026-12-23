@@ -1,43 +1,66 @@
-import React, { useRef, useState, useMemo } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  View,
-  Text,
-  TouchableOpacity,
-  TextInput,
+  ActivityIndicator,
+  Alert,
+  Platform,
   ScrollView,
   StyleSheet,
-  KeyboardAvoidingView,
-  Platform,
-  Alert,
+  Text,
+  TouchableOpacity,
   useWindowDimensions,
+  View,
 } from 'react-native';
-import ModalOverlay from './ModalOverlay';
 import Ionicons from 'react-native-vector-icons/Ionicons';
+import { useNavigation } from '@react-navigation/native';
 import { useTranslation } from 'react-i18next';
+import ModalOverlay from './ModalOverlay';
+import SheetHeader from './SheetHeader';
+import SheetKeyboardView from './SheetKeyboardView';
+import FormField from './FormField';
+import InvitePanel, { RoutePerson } from './InvitePanel';
+import JoinRouteForm from './JoinRouteForm';
+import PrimaryRoutePanel from './PrimaryRoutePanel';
 import { useTheme } from '../theme/ThemeContext';
 import { ThemeColors } from '../theme/colors';
 import { getModalWidth } from '../utils/helpers';
 import { useLayout } from '../hooks/useLayout';
-import { useProfileStore } from '../stores/profileStore';
+import { CreatedProfile, PRIMARY_PROFILE_ID, Profile, useProfileStore } from '../stores/profileStore';
 import { useAuthContext } from '../context/AuthContext';
-import { useNavigation } from '@react-navigation/native';
 import { useSubscriptionStore } from '../stores/subscriptionStore';
+
+type Step =
+  | { name: 'list' }
+  | { name: 'create' }
+  | { name: 'join' }
+  | { name: 'edit'; id: string }
+  // `created`: recién creado; sirve hasta que el reparto llega a la lista.
+  | { name: 'invite'; id: string; created?: CreatedProfile }
+  | { name: 'joined'; code: string; route: 'profile' | 'primary'; already: boolean };
 
 interface ProfilesModalProps {
   visible: boolean;
   onClose: () => void;
-  // 'manage' (Ajustes): renombrar / borrar / compartir.
-  // 'quick' (chip del Inicio): solo cambiar de reparto + crear + unirme.
+  // 'manage' (Ajustes): cada reparto muestra sus opciones.
+  // 'quick' (chip del Inicio): lista corta para cambiar; opciones solo en el activo.
   mode?: 'manage' | 'quick';
+  /** Abre directo en invitar al reparto en uso. */
+  startOnInvite?: boolean;
 }
 
-const ProfilesModal: React.FC<ProfilesModalProps> = ({ visible, onClose, mode = 'manage' }) => {
+const MAX_NAME_LENGTH = 80;
+
+type SheetProps = Required<Omit<ProfilesModalProps, 'visible'>> & {
+  backRef: React.MutableRefObject<(() => void) | null>;
+};
+
+const ProfilesSheet: React.FC<SheetProps> = ({ onClose, mode, startOnInvite, backRef }) => {
   const { t } = useTranslation();
   const { colors } = useTheme();
-  const { user } = useAuthContext();
+  const { user, groupData } = useAuthContext();
   const navigation = useNavigation<any>();
   const { width: windowWidth } = useWindowDimensions();
   const { fontScale } = useLayout();
+  const s = (v: number) => Math.round(v * fontScale);
   const isTablet = windowWidth >= 600;
   const modalWidth = getModalWidth(windowWidth);
   const styles = useMemo(
@@ -45,34 +68,45 @@ const ProfilesModal: React.FC<ProfilesModalProps> = ({ visible, onClose, mode = 
     [colors, isTablet, modalWidth, fontScale],
   );
 
-  const profiles = useProfileStore((s) => s.profiles);
-  const activeProfileId = useProfileStore((s) => s.activeProfileId);
-  const setActiveProfile = useProfileStore((s) => s.setActiveProfile);
-  const createProfile = useProfileStore((s) => s.createProfile);
-  const renameProfile = useProfileStore((s) => s.renameProfile);
-  const deleteProfile = useProfileStore((s) => s.deleteProfile);
-  const joinProfile = useProfileStore((s) => s.joinProfile);
-  const removeMember = useProfileStore((s) => s.removeMember);
-  const leaveProfile = useProfileStore((s) => s.leaveProfile);
-  const isPremium = useSubscriptionStore((s) => s.isPremium);
-  const subscriptionLoading = useSubscriptionStore((s) => s.loading || s.promoLoading);
+  const profiles = useProfileStore((st) => st.profiles);
+  const activeProfileId = useProfileStore((st) => st.activeProfileId);
+  const activeProfile = useProfileStore((st) => st.activeProfile);
+  const setActiveProfile = useProfileStore((st) => st.setActiveProfile);
+  const createProfile = useProfileStore((st) => st.createProfile);
+  const renameProfile = useProfileStore((st) => st.renameProfile);
+  const deleteProfile = useProfileStore((st) => st.deleteProfile);
+  const removeMember = useProfileStore((st) => st.removeMember);
+  const leaveProfile = useProfileStore((st) => st.leaveProfile);
+  const isPremium = useSubscriptionStore((st) => st.isPremium);
+  const subscriptionLoading = useSubscriptionStore((st) => st.loading || st.promoLoading);
 
-  const [newName, setNewName] = useState('');
-  const [joinCode, setJoinCode] = useState('');
-  const [shareProfileId, setShareProfileId] = useState<string | null>(null);
-  const [savingAction, setSavingAction] = useState<string | null>(null);
-  const savingRef = useRef(false);
-  const pendingNames = useRef<Record<string, string>>({});
+  // La primera pantalla de esta apertura: desde ahí, Atrás cierra.
+  const [entry] = useState<Step>(
+    startOnInvite ? { name: 'invite', id: activeProfileId } : { name: 'list' },
+  );
+  const [view, setView] = useState<Step>(entry);
+  const [nameDraft, setNameDraft] = useState('');
+  const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
+  const scrollRef = useRef<ScrollView>(null);
 
   const myUid = user?.uid || '';
-  // Panel de compartir embebido (NO un segundo Modal: en iOS apilar modales
-  // nativos deja la presentación trabada).
-  const shareProfile = profiles.find((p) => p.id === shareProfileId) || null;
+  const profile = 'id' in view ? profiles.find((p) => p.id === view.id) || null : null;
 
-  const runMutation = async (key: string, mutation: () => Promise<void>): Promise<boolean> => {
-    if (savingRef.current) return false;
-    savingRef.current = true;
-    setSavingAction(key);
+  const show = (next: Step) => {
+    setNameDraft(next.name === 'edit' ? profiles.find((p) => p.id === next.id)?.name || '' : '');
+    setView(next);
+    scrollRef.current?.scrollTo({ y: 0, animated: false });
+  };
+
+  const setBusyState = (value: boolean) => {
+    busyRef.current = value;
+    setBusy(value);
+  };
+
+  const runMutation = async (mutation: () => Promise<void>): Promise<boolean> => {
+    if (busyRef.current) return false;
+    setBusyState(true);
     try {
       await mutation();
       return true;
@@ -80,374 +114,487 @@ const ProfilesModal: React.FC<ProfilesModalProps> = ({ visible, onClose, mode = 
       Alert.alert(t('error'), t('settings.profileOperationError'));
       return false;
     } finally {
-      savingRef.current = false;
-      setSavingAction(null);
+      setBusyState(false);
     }
   };
 
-  const savePendingNames = async () => {
-    for (const [id, draft] of Object.entries(pendingNames.current)) {
-      const profile = profiles.find((p) => p.id === id);
-      const name = draft.trim();
-      if (profile && (profile.isPrimary || profile.isOwner) && name && name !== profile.name) {
-        await renameProfile(id, name);
-      }
-      if (pendingNames.current[id] === draft) delete pendingNames.current[id];
-    }
+  // El reparto que se estaba mirando dejó de existir o ya no es suyo.
+  const lostProfile = 'id' in view && !profile && !('created' in view && view.created);
+  useEffect(() => {
+    if (lostProfile) setView({ name: 'list' });
+  }, [lostProfile]);
+
+  /** El nombre se guarda también al salir sin tocar «Guardar». */
+  const saveName = async (): Promise<boolean> => {
+    if (view.name !== 'edit' || !profile) return true;
+    const name = nameDraft.trim();
+    if (!name || name === profile.name) return true;
+    return runMutation(() => renameProfile(profile.id, name));
   };
 
-  const handleRequestClose = async () => {
-    if (savingRef.current) return;
-    // Closing can unmount TextInput before onEndEditing is delivered on Android.
-    // Capture edits as they happen and flush them before dismissing the panel.
-    if (Object.keys(pendingNames.current).length &&
-        !await runMutation('rename', savePendingNames)) return;
+  const handleClose = async () => {
+    if (busyRef.current || !await saveName()) return;
     onClose();
   };
 
-  const handleRequestCloseShare = () => {
-    if (!savingRef.current) setShareProfileId(null);
+  const isEntryView = view.name === 'list' || view === entry;
+
+  const handleBack = async () => {
+    if (busyRef.current || !await saveName()) return;
+    if (isEntryView) onClose();
+    else show(entry);
+  };
+
+  useEffect(() => {
+    backRef.current = () => { void handleBack(); };
+    return () => { backRef.current = null; };
+  });
+
+  const goToPaywall = () => {
+    onClose();
+    // iOS no presenta el Paywall mientras esta ventana se está cerrando.
+    setTimeout(() => navigation.navigate('Paywall'), 350);
+  };
+
+  const askForPremium = () => {
+    Alert.alert(t('settings.profilesPremiumTitle'), t('settings.profilesPremiumMsg'), [
+      { text: t('cancel'), style: 'cancel' },
+      { text: t('home.seePremium'), onPress: goToPaywall },
+    ]);
+  };
+
+  const openPremiumView = (next: Step) => {
+    // Mientras se consulta el plan se deja pasar: el servidor lo controla igual.
+    if (!isPremium && !subscriptionLoading) askForPremium();
+    else show(next);
+  };
+
+  const switchTo = (id: string) => {
+    if (id !== activeProfileId) {
+      // El cambio de perfil es optimista: se aplica localmente en el mismo toque.
+      void setActiveProfile(id).catch(() => {
+        Alert.alert(t('error'), t('settings.profileOperationError'));
+      });
+    }
+    onClose();
+  };
+
+  const openRoute = (id: string) => {
+    switchTo(id);
+    navigation.navigate('Inicio');
   };
 
   const handleCreate = async () => {
-    if (!newName.trim()) return;
+    const name = nameDraft.trim();
+    if (!name) return;
     if (!isPremium) {
-      Alert.alert(t('settings.profilesPremiumTitle'), t('settings.profilesPremiumMsg'), [
-        { text: t('cancel'), style: 'cancel' },
-        {
-          text: t('home.seePremium'),
-          onPress: () => {
-            onClose();
-            navigation.navigate('Paywall');
-          },
-        },
-      ]);
+      askForPremium();
       return;
     }
-    await runMutation('create', async () => {
-      await createProfile(newName);
-      setNewName('');
+    await runMutation(async () => {
+      const created = await createProfile(name);
+      show(created ? { name: 'invite', id: created.id, created } : { name: 'list' });
     });
   };
 
-  const handleSwitch = (id: string) => {
-    if (id === activeProfileId) {
-      onClose();
-      return;
-    }
-    // El cambio de perfil es optimista: se aplica localmente en el mismo toque.
-    // No usa el bloqueo general de mutaciones porque una escritura pendiente no
-    // debe impedir volver a abrir el selector ni elegir otro reparto.
-    void setActiveProfile(id).catch(() => {
-      Alert.alert(t('error'), t('settings.profileOperationError'));
-    });
-    onClose();
+  const handleSaveName = async () => {
+    if (await saveName()) show({ name: 'list' });
   };
 
-  const handleDelete = (id: string, name: string) => {
-    Alert.alert(t('settings.deleteProfileTitle'), t('settings.deleteProfileMsg', { name }), [
+  const handleDelete = (target: Profile) => {
+    Alert.alert(t('settings.deleteProfileTitle'), t('settings.deleteProfileMsg', { name: target.name }), [
       { text: t('cancel'), style: 'cancel' },
       {
         text: t('delete'),
         style: 'destructive',
         onPress: () => {
-          void runMutation(`delete:${id}`, () => deleteProfile(id));
-        },
-      },
-    ]);
-  };
-
-  const handleJoin = async () => {
-    if (!joinCode.trim()) return;
-    if (!isPremium) {
-      Alert.alert(t('settings.profilesPremiumTitle'), t('settings.profilesPremiumMsg'), [
-        { text: t('cancel'), style: 'cancel' },
-        {
-          text: t('home.seePremium'),
-          onPress: () => {
-            onClose();
-            navigation.navigate('Paywall');
-          },
-        },
-      ]);
-      return;
-    }
-    await runMutation('join', async () => {
-      const res = await joinProfile(joinCode);
-      if (res === 'ok') setJoinCode('');
-      const msgKey =
-        res === 'ok'
-          ? 'settings.joinOk'
-          : res === 'not_found'
-          ? 'settings.joinNotFound'
-          : res === 'already'
-          ? 'settings.joinAlready'
-          : 'settings.joinProfileError';
-      Alert.alert(res === 'ok' ? t('done') : t('error'), t(msgKey));
-    });
-  };
-
-  const handleRemoveMember = (uid: string, name: string) => {
-    if (!shareProfile) return;
-    Alert.alert(t('settings.removeMemberTitle'), t('settings.removeProfileMemberMsg', { name }), [
-      { text: t('cancel'), style: 'cancel' },
-      {
-        text: t('settings.removeMember'),
-        style: 'destructive',
-        onPress: () => {
-          void runMutation(`remove:${uid}`, () => removeMember(shareProfile.id, uid));
-        },
-      },
-    ]);
-  };
-
-  const handleLeave = () => {
-    if (!shareProfile) return;
-    const id = shareProfile.id;
-    Alert.alert(t('settings.leaveProfileTitle'), t('settings.leaveProfileMsg', { name: shareProfile.name }), [
-      { text: t('cancel'), style: 'cancel' },
-      {
-        text: t('settings.leaveProfileAction'),
-        style: 'destructive',
-        onPress: () => {
-          void runMutation(`leave:${id}`, async () => {
-            await leaveProfile(id);
-            setShareProfileId(null);
+          void runMutation(async () => {
+            await deleteProfile(target.id);
+            show({ name: 'list' });
           });
         },
       },
     ]);
   };
 
-  const memberEntries = shareProfile ? Object.entries(shareProfile.members || {}) : [];
+  const handleRemoveMember = (person: RoutePerson) => {
+    if (!profile) return;
+    Alert.alert(t('settings.removeMemberTitle'), t('settings.removeProfileMemberMsg', { name: person.name }), [
+      { text: t('cancel'), style: 'cancel' },
+      {
+        text: t('settings.removeMember'),
+        style: 'destructive',
+        onPress: () => { void runMutation(() => removeMember(profile.id, person.id)); },
+      },
+    ]);
+  };
+
+  const handleLeave = (target: Profile) => {
+    Alert.alert(t('settings.leaveProfileTitle'), t('settings.leaveProfileMsg', { name: target.name }), [
+      { text: t('cancel'), style: 'cancel' },
+      {
+        text: t('settings.leaveProfileAction'),
+        style: 'destructive',
+        onPress: () => {
+          void runMutation(async () => {
+            await leaveProfile(target.id);
+            show({ name: 'list' });
+          });
+        },
+      },
+    ]);
+  };
+
+  const describe = (p: Profile): string => {
+    if (p.isPrimary) return t(groupData ? 'routes.primaryShared' : 'routes.primary');
+    const count = Object.keys(p.members || {}).length;
+    const people = count > 1 ? t('routes.peopleTitle', { count }) : t('routes.onlyYou');
+    if (p.isOwner) return people;
+    const owner = p.ownerId ? p.members?.[p.ownerId] : undefined;
+    const ownerName = owner?.name || owner?.email;
+    return ownerName ? `${t('routes.ownedBy', { name: ownerName })} · ${people}` : people;
+  };
+
+  const renderRoute = (p: Profile) => {
+    const isActive = p.id === activeProfileId;
+    const canEdit = p.isPrimary || !!p.isOwner;
+    return (
+      <View key={p.id} style={[styles.route, isActive && styles.routeActive]}>
+        <TouchableOpacity
+          style={styles.routeMain}
+          onPress={() => switchTo(p.id)}
+          disabled={busy}
+          accessibilityRole="radio"
+          accessibilityState={{ checked: isActive, disabled: busy }}
+        >
+          <Ionicons
+            name={isActive ? 'radio-button-on' : 'radio-button-off'}
+            size={s(24)}
+            color={isActive ? colors.primary : colors.textHint}
+          />
+          <View style={styles.routeCopy}>
+            <Text style={styles.routeName} numberOfLines={2}>{p.name}</Text>
+            <Text style={styles.routeInfo} numberOfLines={2}>{describe(p)}</Text>
+          </View>
+          {isActive && <Text style={styles.activeTag}>{t('routes.active')}</Text>}
+        </TouchableOpacity>
+        {(mode === 'manage' || isActive) && (
+          <View style={styles.routeActions}>
+            <TouchableOpacity
+              style={styles.routeAction}
+              onPress={() => show({ name: 'invite', id: p.id })}
+              disabled={busy}
+              accessibilityRole="button"
+              accessibilityLabel={`${t('routes.invite')}: ${p.name}`}
+            >
+              <Ionicons name="person-add-outline" size={s(18)} color={colors.primary} />
+              <Text style={styles.routeActionText}>{t('routes.invite')}</Text>
+            </TouchableOpacity>
+            {canEdit && (
+              <TouchableOpacity
+                style={styles.routeAction}
+                onPress={() => show({ name: 'edit', id: p.id })}
+                disabled={busy}
+                accessibilityRole="button"
+                accessibilityLabel={`${t('routes.edit')}: ${p.name}`}
+              >
+                <Ionicons name="create-outline" size={s(18)} color={colors.primary} />
+                <Text style={styles.routeActionText}>{t('routes.edit')}</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+        )}
+      </View>
+    );
+  };
+
+  const renderOption = (icon: string, title: string, subtitle: string, next: Step) => (
+    <TouchableOpacity
+      style={styles.option}
+      onPress={() => openPremiumView(next)}
+      disabled={busy}
+      accessibilityRole="button"
+    >
+      <View style={styles.optionIcon}>
+        <Ionicons name={icon} size={s(22)} color={colors.primary} />
+      </View>
+      <View style={styles.routeCopy}>
+        <Text style={styles.optionTitle}>{title}</Text>
+        <Text style={styles.routeInfo}>{subtitle}</Text>
+      </View>
+      <Ionicons
+        name={!isPremium && !subscriptionLoading ? 'lock-closed' : 'chevron-forward'}
+        size={s(18)}
+        color={colors.textHint}
+      />
+    </TouchableOpacity>
+  );
+
+  const renderPrimaryButton = (label: string, onPress: () => void, disabled = false) => (
+    <TouchableOpacity
+      style={[styles.primaryBtn, disabled && styles.btnDisabled]}
+      onPress={onPress}
+      disabled={disabled || busy}
+      accessibilityRole="button"
+      accessibilityState={{ disabled: disabled || busy, busy }}
+    >
+      {busy
+        ? <ActivityIndicator color={colors.textWhite} />
+        : <Text style={styles.primaryBtnText}>{label}</Text>}
+    </TouchableOpacity>
+  );
+
+  const renderInvite = (id: string, created?: CreatedProfile) => {
+    if (id === PRIMARY_PROFILE_ID) {
+      return (
+        <PrimaryRoutePanel
+          routeName={profile?.name || t('settings.defaultPrimaryProfile')}
+          isPremium={isPremium}
+          onSeePremium={goToPaywall}
+          onJoin={() => show({ name: 'join' })}
+          onStopped={onClose}
+        />
+      );
+    }
+    const people: RoutePerson[] = Object.entries(profile?.members || {})
+      .map(([uid, member]) => ({
+        id: uid,
+        name: member.name || member.email || t('settings.roleMember'),
+        isOwner: uid === profile?.ownerId,
+        isSelf: uid === myUid,
+      }))
+      .sort((a, b) => Number(b.isOwner) - Number(a.isOwner) || a.name.localeCompare(b.name));
+    return (
+      <>
+        {created && (
+          <View style={styles.success}>
+            <View style={styles.successRow}>
+              <Ionicons name="checkmark-circle" size={s(24)} color={colors.successDark} />
+              <Text style={styles.successText}>{t('routes.createdMsg')}</Text>
+            </View>
+            {id !== activeProfileId && (
+              <TouchableOpacity
+                style={styles.successBtn}
+                onPress={() => openRoute(id)}
+                disabled={busy}
+                accessibilityRole="button"
+              >
+                <Text style={styles.secondaryBtnText}>{t('routes.openRoute')}</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+        )}
+        <InvitePanel
+          routeName={profile?.name || created?.name || ''}
+          code={profile?.code || created?.code}
+          people={people}
+          onRemove={profile?.isOwner ? handleRemoveMember : undefined}
+          disabled={busy}
+          scopeHint={t('routes.scopeHint')}
+        />
+        {profile && !profile.isOwner && (
+          <TouchableOpacity
+            style={styles.dangerBtn}
+            onPress={() => handleLeave(profile)}
+            disabled={busy}
+            accessibilityRole="button"
+          >
+            <Text style={styles.dangerText}>{t('settings.leaveProfileAction')}</Text>
+          </TouchableOpacity>
+        )}
+      </>
+    );
+  };
+
+  const renderJoined = (code: string, route: 'profile' | 'primary', already: boolean) => {
+    // El código dice cuál es: el servidor solo contesta que entró.
+    const joined = route === 'primary'
+      ? profiles.find((p) => p.isPrimary)
+      : profiles.find((p) => p.code === code);
+    return (
+      <View style={styles.joined}>
+        <Ionicons name="checkmark-circle" size={s(64)} color={colors.success} />
+        <Text style={styles.joinedTitle} accessibilityRole="header">
+          {t(already ? 'routes.alreadyTitle' : 'routes.joinedTitle')}
+        </Text>
+        {joined ? (
+          <>
+            <Text style={styles.joinedName}>{joined.name}</Text>
+            <Text style={styles.joinedText}>{t('routes.joinedMsg')}</Text>
+            <View style={styles.joinedActions}>
+              {joined.id === activeProfileId
+                ? renderPrimaryButton(t('done'), () => openRoute(joined.id))
+                : (
+                  <>
+                    {renderPrimaryButton(t('routes.openRoute'), () => openRoute(joined.id))}
+                    <TouchableOpacity
+                      style={styles.secondaryBtn}
+                      onPress={onClose}
+                      accessibilityRole="button"
+                    >
+                      <Text style={styles.secondaryBtnText}>
+                        {t('routes.stayIn', {
+                          name: activeProfile?.name || t('settings.defaultPrimaryProfile'),
+                        })}
+                      </Text>
+                    </TouchableOpacity>
+                  </>
+                )}
+            </View>
+          </>
+        ) : (
+          <View style={styles.joinedLoading}>
+            <ActivityIndicator color={colors.primary} />
+            <Text style={styles.joinedText}>{t('routes.joinedLoading')}</Text>
+          </View>
+        )}
+      </View>
+    );
+  };
+
+  const titles: Record<Step['name'], string> = {
+    list: t('settings.profilesTitle'),
+    create: t('settings.createProfileTitle'),
+    join: t('settings.joinProfileTitle'),
+    edit: t('routes.editTitle'),
+    invite: t('routes.inviteTitle'),
+    joined: t('settings.joinProfileTitle'),
+  };
+  const subtitle = view.name === 'invite'
+    ? profile?.name || view.created?.name
+    : view.name === 'list' ? t('settings.profilesSubtitle') : undefined;
 
   return (
-    <ModalOverlay visible={visible} onClose={handleRequestClose} animationType="slide">
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        style={styles.overlay}
-      >
-        <View style={styles.modal}>
-          <View style={styles.header}>
-            <Text style={styles.headerTitle}>{t('settings.profilesTitle')}</Text>
-            <TouchableOpacity onPress={handleRequestClose} style={styles.closeBtn} disabled={!!savingAction}>
-              <Text style={styles.closeBtnText}>✕</Text>
-            </TouchableOpacity>
-          </View>
-
-          <ScrollView style={styles.body} keyboardShouldPersistTaps="handled">
-            <Text style={styles.subtitle}>{t('settings.profilesSubtitle')}</Text>
-
-            {profiles.map((p) => {
-              const isActive = p.id === activeProfileId;
-              // Quick mode (chip del Inicio): cada reparto es un botón para cambiar.
-              if (mode === 'quick') {
-                return (
-                  <TouchableOpacity
-                    key={p.id}
-                    onPress={() => handleSwitch(p.id)}
-                    style={[styles.quickRow, isActive && styles.quickRowActive]}
-                    disabled={!!savingAction}
-                    accessibilityRole="button"
-                    accessibilityLabel={p.name}
-                    accessibilityState={{ selected: isActive, disabled: !!savingAction }}
-                  >
-                    <Ionicons
-                      name={isActive ? 'radio-button-on' : 'radio-button-off'}
-                      size={22}
-                      color={isActive ? colors.primary : colors.textHint}
-                    />
-                    <Text style={[styles.quickName, isActive && styles.quickNameActive]} numberOfLines={1}>
-                      {p.name}
-                    </Text>
-                    {isActive && <Ionicons name="checkmark" size={20} color={colors.primary} />}
-                  </TouchableOpacity>
-                );
-              }
-              return (
-                <View key={p.id} style={[styles.row, isActive && styles.rowActive]}>
-                  <TouchableOpacity
-                    onPress={() => handleSwitch(p.id)}
-                    style={styles.radio}
-                    accessibilityLabel={t('settings.switchProfile')}
-                    disabled={!!savingAction}
-                  >
-                    <Ionicons
-                      name={isActive ? 'radio-button-on' : 'radio-button-off'}
-                      size={22}
-                      color={isActive ? colors.primary : colors.textHint}
-                    />
-                  </TouchableOpacity>
-                  <TextInput
-                    key={`${p.id}-${p.name}`}
-                    style={[styles.nameInput, !(p.isPrimary || p.isOwner) && styles.nameInputLocked]}
-                    defaultValue={p.name}
-                    editable={!savingAction && (p.isPrimary || !!p.isOwner)}
-                    placeholder={t('settings.newProfilePlaceholder')}
-                    placeholderTextColor={colors.textHint}
-                    onChangeText={(name) => { pendingNames.current[p.id] = name; }}
-                    onEndEditing={() => {
-                      if (pendingNames.current[p.id] !== undefined) {
-                        void runMutation(`rename:${p.id}`, savePendingNames);
-                      }
-                    }}
-                    returnKeyType="done"
-                  />
-                  {!p.isPrimary && (
-                    <TouchableOpacity
-                      onPress={() => setShareProfileId(p.id)}
-                      style={styles.iconBtn}
-                      accessibilityLabel={t('settings.shareProfileTitle')}
-                      disabled={!!savingAction}
-                    >
-                      <Ionicons name="people-outline" size={20} color={colors.primary} />
-                    </TouchableOpacity>
-                  )}
-                  {!p.isPrimary && p.isOwner && (
-                    <TouchableOpacity
-                      onPress={() => handleDelete(p.id, p.name)}
-                      style={styles.iconBtn}
-                      accessibilityLabel={t('delete')}
-                      disabled={!!savingAction}
-                    >
-                      <Ionicons name="trash-outline" size={20} color={colors.danger} />
-                    </TouchableOpacity>
-                  )}
-                </View>
-              );
-            })}
-
-            <Text style={styles.addTitle}>{t('settings.createProfileTitle')}</Text>
-            <View style={styles.addRow}>
-              <TextInput
-                style={styles.addNameInput}
-                value={newName}
-                onChangeText={setNewName}
-                placeholder={t('settings.newProfilePlaceholder')}
-                placeholderTextColor={colors.textHint}
-              />
-              <TouchableOpacity
-                onPress={handleCreate}
-                style={[styles.addBtn, (!newName.trim() || !!savingAction || subscriptionLoading) && styles.addBtnDisabled]}
-                disabled={!newName.trim() || !!savingAction || subscriptionLoading}
-              >
-                <Ionicons name="add" size={18} color={colors.textWhite} />
-                <Text style={styles.addBtnText}>{t('settings.createProfileBtn')}</Text>
-              </TouchableOpacity>
-            </View>
-            <Text style={styles.hint}>{t('settings.profilesHint')}</Text>
-
-            {/* Join a shared route by code */}
-            <Text style={styles.addTitle}>{t('settings.joinProfileTitle')}</Text>
-            <View style={styles.addRow}>
-              <TextInput
-                style={styles.addNameInput}
-                value={joinCode}
-                onChangeText={setJoinCode}
-                placeholder={t('settings.joinProfilePlaceholder')}
-                placeholderTextColor={colors.textHint}
-                autoCapitalize="characters"
-                autoCorrect={false}
-              />
-              <TouchableOpacity
-                onPress={handleJoin}
-                style={[styles.addBtn, (!joinCode.trim() || !!savingAction || subscriptionLoading) && styles.addBtnDisabled]}
-                disabled={!joinCode.trim() || !!savingAction || subscriptionLoading}
-              >
-                <Ionicons name="enter-outline" size={18} color={colors.textWhite} />
-                <Text style={styles.addBtnText}>{t('settings.joinProfileBtn')}</Text>
-              </TouchableOpacity>
-            </View>
-
-            {mode === 'quick' && (
-              <Text style={styles.hint}>{t('settings.manageInSettingsHint')}</Text>
-            )}
-          </ScrollView>
-
-          <View style={styles.footer}>
-            <TouchableOpacity style={styles.doneBtn} onPress={handleRequestClose} disabled={!!savingAction}>
-              <Text style={styles.doneBtnText}>{t('done')}</Text>
-            </TouchableOpacity>
-          </View>
-
-          {/* Panel de compartir (overlay embebido, no un segundo modal) */}
-          {shareProfile && (
-            <View style={styles.shareBackdrop}>
-              <TouchableOpacity
-                style={StyleSheet.absoluteFill}
-                activeOpacity={1}
-                onPress={handleRequestCloseShare}
-              />
-              <View style={styles.shareCard}>
-                <View style={styles.shareHeader}>
-                  <Text style={styles.shareTitle} numberOfLines={1}>
-                    {shareProfile.name}
-                  </Text>
-                  <TouchableOpacity
-                    onPress={handleRequestCloseShare}
-                    style={styles.closeBtn}
-                    disabled={!!savingAction}
-                  >
-                    <Text style={styles.closeBtnText}>✕</Text>
-                  </TouchableOpacity>
-                </View>
-                <ScrollView style={{ maxHeight: 360 }} keyboardShouldPersistTaps="handled">
-                  <Text style={styles.shareSection}>{t('settings.shareProfileTitle')}</Text>
-                  <View style={styles.codeBox}>
-                    <Text style={styles.codeText}>{shareProfile.code || '—'}</Text>
-                  </View>
-                  <Text style={styles.hint}>{t('settings.profileCodeHint')}</Text>
-
-                  <Text style={[styles.shareSection, { marginTop: 20 }]}>
-                    {t('settings.members')} ({memberEntries.length})
-                  </Text>
-                  {memberEntries.map(([uid, m]) => {
-                    const label = m.name || m.email || uid;
-                    const isSelf = uid === myUid;
-                    return (
-                      <View key={uid} style={styles.memberRow}>
-                        <View style={{ flex: 1 }}>
-                          <Text style={styles.memberName}>
-                            {label} {isSelf ? t('settings.youSuffix') : ''}
-                          </Text>
-                          <Text style={styles.memberRole}>
-                            {m.role === 'admin' ? t('settings.roleAdmin') : t('settings.roleMember')}
-                          </Text>
-                        </View>
-                        {shareProfile.isOwner && !isSelf && (
-                          <TouchableOpacity
-                            onPress={() => handleRemoveMember(uid, label)}
-                            style={styles.iconBtn}
-                            disabled={!!savingAction}
-                          >
-                            <Ionicons name="close-circle" size={22} color={colors.danger} />
-                          </TouchableOpacity>
-                        )}
-                      </View>
-                    );
-                  })}
-
-                  {!shareProfile.isOwner && (
-                    <TouchableOpacity
-                      onPress={handleLeave}
-                      style={styles.leaveBtn}
-                      disabled={!!savingAction}
-                    >
-                      <Ionicons name="exit-outline" size={18} color={colors.danger} />
-                      <Text style={styles.leaveBtnText}>{t('settings.leaveProfileAction')}</Text>
-                    </TouchableOpacity>
-                  )}
-                </ScrollView>
+    <SheetKeyboardView style={styles.overlay}>
+      <View style={styles.modal}>
+        <SheetHeader
+          title={titles[view.name]}
+          subtitle={subtitle}
+          onBack={isEntryView || view.name === 'joined' ? undefined : handleBack}
+          onClose={handleClose}
+          closeDisabled={busy}
+        />
+        <ScrollView
+          ref={scrollRef}
+          contentContainerStyle={styles.body}
+          keyboardShouldPersistTaps="handled"
+        >
+          {view.name === 'list' && (
+            <>
+              {profiles.map(renderRoute)}
+              {mode === 'quick' && profiles.length > 1 && (
+                <Text style={styles.hint}>{t('routes.quickHint')}</Text>
+              )}
+              <View style={styles.options}>
+                {renderOption(
+                  'enter-outline', t('settings.joinProfileTitle'), t('routes.joinSubtitle'), { name: 'join' },
+                )}
+                {renderOption(
+                  'add', t('settings.createProfileTitle'), t('routes.createSubtitle'), { name: 'create' },
+                )}
               </View>
-            </View>
+            </>
           )}
-        </View>
-      </KeyboardAvoidingView>
+
+          {view.name === 'create' && (
+            <>
+              <Text style={styles.intro}>{t('routes.createIntro')}</Text>
+              <FormField
+                label={t('settings.newProfilePlaceholder')}
+                value={nameDraft}
+                onChangeText={setNameDraft}
+                placeholder={t('routes.nameExample')}
+                maxLength={MAX_NAME_LENGTH}
+                editable={!busy}
+                autoFocus
+                returnKeyType="done"
+                onSubmitEditing={handleCreate}
+              />
+              {renderPrimaryButton(t('settings.createProfileTitle'), handleCreate, !nameDraft.trim())}
+            </>
+          )}
+
+          {view.name === 'join' && (
+            <JoinRouteForm
+              isInGroup={!!groupData}
+              onJoined={(code, result) => show({
+                name: 'joined', code, route: result.route, already: result.status === 'already',
+              })}
+              onPremiumRequired={askForPremium}
+              onBusyChange={setBusyState}
+            />
+          )}
+
+          {view.name === 'edit' && profile && (
+            <>
+              <FormField
+                label={t('settings.newProfilePlaceholder')}
+                value={nameDraft}
+                onChangeText={setNameDraft}
+                maxLength={MAX_NAME_LENGTH}
+                editable={!busy}
+                returnKeyType="done"
+                onSubmitEditing={handleSaveName}
+              />
+              {renderPrimaryButton(
+                t('save'),
+                handleSaveName,
+                !nameDraft.trim() || nameDraft.trim() === profile.name,
+              )}
+              {!profile.isPrimary && (
+                <TouchableOpacity
+                  style={[styles.dangerBtn, styles.deleteBtn]}
+                  onPress={() => handleDelete(profile)}
+                  disabled={busy}
+                  accessibilityRole="button"
+                >
+                  <Text style={styles.dangerText}>{t('routes.delete')}</Text>
+                </TouchableOpacity>
+              )}
+            </>
+          )}
+
+          {view.name === 'invite' && renderInvite(view.id, view.created)}
+          {view.name === 'joined' && renderJoined(view.code, view.route, view.already)}
+        </ScrollView>
+      </View>
+    </SheetKeyboardView>
+  );
+};
+
+/**
+ * Repartos: cambiar, crear, invitar y unirse con un código. Todo pasa dentro de
+ * la misma ventana porque iOS no puede abrir un segundo modal encima.
+ */
+const ProfilesModal: React.FC<ProfilesModalProps> = ({
+  visible, onClose, mode = 'manage', startOnInvite = false,
+}) => {
+  // El botón Atrás de Android vuelve un paso; en la primera pantalla, cierra.
+  const backRef = useRef<(() => void) | null>(null);
+  // Cada vez que se abre empieza de cero. No alcanza con desmontar al cerrar:
+  // en iOS el contenido tiene que seguir ahí mientras la ventana baja.
+  const [session, setSession] = useState({ visible, count: 0 });
+  if (session.visible !== visible) {
+    setSession({ visible, count: session.count + (visible ? 1 : 0) });
+  }
+  return (
+    <ModalOverlay
+      visible={visible}
+      onClose={() => (backRef.current ? backRef.current() : onClose())}
+      animationType="slide"
+    >
+      <ProfilesSheet
+        key={session.count}
+        onClose={onClose}
+        mode={mode}
+        startOnInvite={startOnInvite}
+        backRef={backRef}
+      />
     </ModalOverlay>
   );
 };
 
-const getStyles = (colors: ThemeColors, isTablet: boolean, modalWidth?: number, scale: number = 1) => {
+const getStyles = (colors: ThemeColors, isTablet: boolean, modalWidth: number | undefined, scale: number) => {
   const s = (v: number) => Math.round(v * scale);
   return StyleSheet.create({
     overlay: {
@@ -469,171 +616,115 @@ const getStyles = (colors: ThemeColors, isTablet: boolean, modalWidth?: number, 
       alignSelf: 'center',
       width: isTablet ? modalWidth : '100%',
     },
-    header: {
-      flexDirection: 'row',
-      justifyContent: 'space-between',
-      alignItems: 'center',
-      padding: s(16),
-      borderBottomWidth: 1,
-      borderBottomColor: colors.cardBorder,
-    },
-    headerTitle: { fontSize: s(20), fontWeight: '700', color: colors.textPrimary },
-    closeBtn: {
-      width: s(32),
-      height: s(32),
-      borderRadius: s(16),
+    body: { paddingHorizontal: s(16), paddingTop: s(4), paddingBottom: s(32) },
+    intro: { fontSize: s(15), lineHeight: s(21), color: colors.textSecondary, marginBottom: s(16) },
+    hint: { fontSize: s(14), lineHeight: s(19), color: colors.textMuted, marginTop: s(2) },
+    route: {
+      borderRadius: s(14),
       backgroundColor: colors.sectionBackground,
-      justifyContent: 'center',
-      alignItems: 'center',
+      marginBottom: s(8),
+      overflow: 'hidden',
     },
-    closeBtnText: { fontSize: s(18), color: colors.textMuted },
-    body: { padding: s(16) },
-    subtitle: { fontSize: s(14), color: colors.textMuted, marginBottom: s(14) },
-    row: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      paddingVertical: s(6),
-      gap: s(8),
-      borderBottomWidth: 1,
-      borderBottomColor: colors.sectionBackground,
-    },
-    rowActive: {},
-    radio: { padding: s(4) },
-    quickRow: {
+    routeActive: { backgroundColor: colors.primaryLighter },
+    routeMain: {
       flexDirection: 'row',
       alignItems: 'center',
       gap: s(12),
-      paddingVertical: s(14),
+      minHeight: s(60),
+      paddingVertical: s(10),
       paddingHorizontal: s(14),
-      borderRadius: s(12),
-      borderWidth: 1,
-      borderColor: colors.cardBorder,
-      backgroundColor: colors.sectionBackground,
-      marginBottom: s(8),
     },
-    quickRowActive: {
-      borderColor: colors.primary,
-      backgroundColor: colors.primaryLighter,
+    routeCopy: { flex: 1, minWidth: 0 },
+    routeName: { fontSize: s(17), fontWeight: '700', color: colors.textPrimary },
+    routeInfo: { fontSize: s(14), lineHeight: s(19), color: colors.textMuted, marginTop: s(1) },
+    activeTag: { fontSize: s(13), fontWeight: '700', color: colors.primaryDark },
+    routeActions: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      paddingLeft: s(38),
+      paddingRight: s(8),
+      paddingBottom: s(4),
     },
-    quickName: { flex: 1, fontSize: s(17), fontWeight: '600', color: colors.textPrimary },
-    quickNameActive: { color: colors.primaryDark },
-    nameInput: {
-      flex: 1,
-      fontSize: s(16),
-      color: colors.textPrimary,
-      paddingVertical: s(8),
-      paddingHorizontal: s(10),
-      backgroundColor: colors.inputBackground,
-      borderRadius: s(8),
-      borderWidth: 1,
-      borderColor: colors.inputBorder,
-    },
-    nameInputLocked: { opacity: 0.6 },
-    iconBtn: { padding: s(6) },
-    addTitle: {
-      fontSize: s(15),
-      fontWeight: '700',
-      color: colors.textMuted,
-      textTransform: 'uppercase',
-      marginTop: s(22),
-      marginBottom: s(10),
-    },
-    addRow: { flexDirection: 'row', alignItems: 'center', gap: s(8) },
-    addNameInput: {
-      flex: 1,
-      fontSize: s(16),
-      color: colors.textPrimary,
-      paddingVertical: s(8),
-      paddingHorizontal: s(10),
-      backgroundColor: colors.inputBackground,
-      borderRadius: s(8),
-      borderWidth: 1,
-      borderColor: colors.inputBorder,
-    },
-    addBtn: {
+    routeAction: {
       flexDirection: 'row',
       alignItems: 'center',
-      justifyContent: 'center',
       gap: s(6),
-      backgroundColor: colors.primary,
-      paddingVertical: s(12),
-      paddingHorizontal: s(14),
-      borderRadius: s(10),
+      minHeight: s(44),
+      paddingHorizontal: s(12),
     },
-    addBtnDisabled: { opacity: 0.5 },
-    addBtnText: { color: colors.textWhite, fontSize: s(15), fontWeight: '700' },
-    hint: { fontSize: s(13), color: colors.textHint, marginTop: s(10) },
-    footer: {
-      padding: s(16),
-      borderTopWidth: 1,
-      borderTopColor: colors.cardBorder,
-    },
-    doneBtn: {
-      backgroundColor: colors.sectionBackground,
-      paddingVertical: s(14),
-      borderRadius: s(12),
-      alignItems: 'center',
-    },
-    doneBtnText: { color: colors.textPrimary, fontSize: s(17), fontWeight: '700' },
-    // Share panel (embedded overlay)
-    shareBackdrop: {
-      ...StyleSheet.absoluteFillObject,
-      backgroundColor: colors.overlay,
-      alignItems: 'center',
-      justifyContent: 'center',
-      padding: s(20),
-    },
-    shareCard: {
-      width: '100%',
-      maxWidth: 380,
-      backgroundColor: colors.card,
-      borderRadius: s(16),
-      padding: s(16),
-    },
-    shareHeader: {
+    routeActionText: { fontSize: s(15), fontWeight: '700', color: colors.primary },
+    options: { marginTop: s(12), borderTopWidth: 1, borderTopColor: colors.cardBorder, paddingTop: s(6) },
+    option: {
       flexDirection: 'row',
       alignItems: 'center',
-      justifyContent: 'space-between',
+      gap: s(12),
+      minHeight: s(68),
+      paddingVertical: s(8),
+    },
+    optionIcon: {
+      width: s(42),
+      height: s(42),
+      borderRadius: s(12),
+      backgroundColor: colors.primaryLighter,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    optionTitle: { fontSize: s(16), fontWeight: '700', color: colors.textPrimary },
+    primaryBtn: {
+      minHeight: s(50),
+      marginTop: s(18),
+      borderRadius: s(12),
+      backgroundColor: colors.primary,
+      alignItems: 'center',
+      justifyContent: 'center',
+      paddingHorizontal: s(16),
+    },
+    primaryBtnText: { fontSize: s(17), fontWeight: '700', color: colors.textWhite },
+    btnDisabled: { opacity: 0.5 },
+    secondaryBtn: {
+      minHeight: s(48),
+      marginTop: s(10),
+      borderRadius: s(12),
+      backgroundColor: colors.sectionBackground,
+      alignItems: 'center',
+      justifyContent: 'center',
+      paddingHorizontal: s(16),
+    },
+    secondaryBtnText: { fontSize: s(16), fontWeight: '700', color: colors.primary, textAlign: 'center' },
+    dangerBtn: {
+      minHeight: s(48),
+      marginTop: s(20),
+      borderRadius: s(12),
+      backgroundColor: colors.dangerLight,
+      alignItems: 'center',
+      justifyContent: 'center',
+      paddingHorizontal: s(16),
+    },
+    deleteBtn: { marginTop: s(48) },
+    dangerText: { fontSize: s(16), fontWeight: '700', color: colors.danger },
+    success: {
+      padding: s(12),
+      borderRadius: s(12),
+      backgroundColor: colors.successBg,
       marginBottom: s(12),
     },
-    shareTitle: { fontSize: s(18), fontWeight: '700', color: colors.textPrimary, flex: 1, marginRight: s(8) },
-    shareSection: {
-      fontSize: s(14),
-      fontWeight: '700',
-      color: colors.textMuted,
-      textTransform: 'uppercase',
-      marginBottom: s(8),
-    },
-    codeBox: {
-      backgroundColor: colors.primaryLighter,
-      borderRadius: s(12),
-      paddingVertical: s(16),
-      alignItems: 'center',
-      borderWidth: 1,
-      borderColor: colors.primaryInactiveBorder,
-    },
-    codeText: { fontSize: s(30), fontWeight: '800', letterSpacing: 4, color: colors.primaryDark },
-    memberRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      paddingVertical: s(10),
-      borderBottomWidth: 1,
-      borderBottomColor: colors.sectionBackground,
-    },
-    memberName: { fontSize: s(16), color: colors.textPrimary, fontWeight: '500' },
-    memberRole: { fontSize: s(13), color: colors.textMuted, marginTop: s(2) },
-    leaveBtn: {
-      flexDirection: 'row',
+    successRow: { flexDirection: 'row', alignItems: 'center', gap: s(10) },
+    successBtn: {
+      minHeight: s(44),
+      marginTop: s(10),
+      borderRadius: s(10),
+      backgroundColor: colors.card,
       alignItems: 'center',
       justifyContent: 'center',
-      gap: s(6),
-      marginTop: s(18),
-      paddingVertical: s(12),
-      borderRadius: s(10),
-      borderWidth: 1,
-      borderColor: colors.danger,
+      paddingHorizontal: s(16),
     },
-    leaveBtnText: { color: colors.danger, fontSize: s(15), fontWeight: '700' },
+    successText: { flex: 1, fontSize: s(15), lineHeight: s(21), color: colors.successText },
+    joined: { alignItems: 'center', paddingTop: s(8) },
+    joinedTitle: { fontSize: s(18), fontWeight: '600', color: colors.textSecondary, marginTop: s(8), textAlign: 'center' },
+    joinedName: { fontSize: s(24), fontWeight: '800', color: colors.textPrimary, marginTop: s(4), textAlign: 'center' },
+    joinedText: { fontSize: s(15), lineHeight: s(21), color: colors.textMuted, marginTop: s(10), textAlign: 'center' },
+    joinedActions: { alignSelf: 'stretch' },
+    joinedLoading: { alignItems: 'center', marginTop: s(16) },
   });
 };
 

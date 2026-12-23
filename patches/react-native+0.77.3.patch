@@ -1,0 +1,24 @@
+diff --git a/node_modules/react-native/React/Fabric/Mounting/ComponentViews/ScrollView/RCTEnhancedScrollView.mm b/node_modules/react-native/React/Fabric/Mounting/ComponentViews/ScrollView/RCTEnhancedScrollView.mm
+index 2d884a7..384b4fc 100644
+--- a/node_modules/react-native/React/Fabric/Mounting/ComponentViews/ScrollView/RCTEnhancedScrollView.mm
++++ b/node_modules/react-native/React/Fabric/Mounting/ComponentViews/ScrollView/RCTEnhancedScrollView.mm
+@@ -41,6 +41,19 @@
+     // scrollbar flip because we also flip it with whole `UIScrollView` flip.
+     self.semanticContentAttribute = UISemanticContentAttributeForceLeftToRight;
+ 
++#if defined(__IPHONE_OS_VERSION_MAX_ALLOWED) && __IPHONE_OS_VERSION_MAX_ALLOWED >= 260000 /* __IPHONE_26_0 */
++    if (@available(iOS 26.0, *)) {
++      // iOS 26 blurs the content next to the edges of a scroll view. Fabric recycles native scroll
++      // views, so a small one (e.g. the load counter on Home) can inherit that blur from the screen
++      // that used it before and become unreadable. The app draws its own opaque bars and never
++      // needs the effect. See https://github.com/react/react-native/issues/60863
++      self.topEdgeEffect.hidden = YES;
++      self.bottomEdgeEffect.hidden = YES;
++      self.leftEdgeEffect.hidden = YES;
++      self.rightEdgeEffect.hidden = YES;
++    }
++#endif
++
+     __weak __typeof(self) weakSelf = self;
+     _delegateSplitter = [[RCTGenericDelegateSplitter alloc] initWithDelegateUpdateBlock:^(id delegate) {
+       [weakSelf setPrivateDelegate:delegate];

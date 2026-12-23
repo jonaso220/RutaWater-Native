@@ -987,6 +987,10 @@ export default {
     sheetSummary_other: '{{count}} clientes · {{amount}}',
     usedForDebt: 'Tiene {{amount}} a favor: se descuenta de ahí.',
     lateSaveError: 'No se pudo guardar el movimiento de saldo a favor de {{name}}. Revisa su saldo y vuelve a anotarlo.',
+    sendTotal: 'Enviar saldo a favor ({{amount}})',
+    sendTotalWhatsApp: 'Enviar saldo a favor de {{name}} ({{amount}}) por WhatsApp',
+    // Lo que recibe el cliente.
+    whatsappMessage: 'Quedan {{amount}} a favor. Saludos',
   },
 
   // Payment dates (Deudas)

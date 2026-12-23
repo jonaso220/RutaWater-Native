@@ -28,6 +28,7 @@ import {
 } from '../utils/clientIdentity';
 import { displayClientName, formatMoney, formatShortDate } from '../utils/format';
 import { buildDebtTotalWhatsAppUrl } from '../utils/debtTotalMessage';
+import { buildCreditTotalWhatsAppUrl } from '../utils/creditTotalMessage';
 import { openWhatsAppChat } from '../utils/whatsAppChat';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
@@ -70,6 +71,8 @@ interface ClientCreditGroup {
   client: Client | undefined;
   clientName: string;
   total: number;
+  // Deuda todavía anotada: mientras exista, el saldo no se le manda.
+  debtTotal: number;
 }
 
 const NO_CREDITS: CreditMovement[] = [];
@@ -244,6 +247,7 @@ const DebtsSheet: React.FC<DebtsSheetProps> = ({
       if (list) list.push(movement);
       else byStableId.set(stableId, [movement]);
     });
+    const debtByStableId = new Map(clientGroups.map((group) => [group.stableClientId, group.total]));
     const groups: ClientCreditGroup[] = [];
     byStableId.forEach((movements, stableClientId) => {
       const total = creditBalance(movements);
@@ -254,10 +258,11 @@ const DebtsSheet: React.FC<DebtsSheetProps> = ({
         client,
         clientName: client?.name || movements[0].clientName || '',
         total,
+        debtTotal: debtByStableId.get(stableClientId) || 0,
       });
     });
     return groups.sort((a, b) => b.total - a.total);
-  }, [credits, identityIndex]);
+  }, [credits, clientGroups, identityIndex]);
   const creditGrandTotal = creditGroups.reduce((sum, group) => sum + group.total, 0);
   const selectedClientCredit = selectedClient
     ? creditGroups.find((group) => group.stableClientId === getStableClientId(selectedClient))?.total || 0
@@ -481,6 +486,12 @@ const DebtsSheet: React.FC<DebtsSheetProps> = ({
     });
   };
 
+  const sendCreditTotal = (url: string) => {
+    Linking.openURL(url).catch(() => {
+      Alert.alert(t('error'), t('directory.errorWhatsApp'));
+    });
+  };
+
   const sendReminder = (group: ClientDebtGroup) => {
     if (!group.clientPhone) return;
     const cleanPhone = normalizePhone(group.clientPhone);
@@ -682,18 +693,35 @@ const DebtsSheet: React.FC<DebtsSheetProps> = ({
         </View>
         <Ionicons name={showCredits ? 'chevron-up' : 'chevron-down'} size={18} color={colors.successText} />
       </TouchableOpacity>
-      {showCredits && creditGroups.map((group) => (
-        <TouchableOpacity
-          key={group.stableClientId}
-          style={styles.creditRow}
-          onPress={group.client && onOpenClient ? () => onOpenClient(group.client as Client) : undefined}
-          disabled={!group.client || !onOpenClient}
-          accessibilityRole="button"
-        >
-          <Text style={styles.creditRowName} numberOfLines={1}>{displayClientName(group.clientName)}</Text>
-          <Text style={styles.creditRowAmount}>{formatMoney(group.total)}</Text>
-        </TouchableOpacity>
-      ))}
+      {showCredits && creditGroups.map((group) => {
+        const whatsAppUrl = buildCreditTotalWhatsAppUrl(group.client?.phone, group.total, group.debtTotal);
+        return (
+          <View key={group.stableClientId} style={styles.creditRow}>
+            <TouchableOpacity
+              style={styles.creditRowMain}
+              onPress={group.client && onOpenClient ? () => onOpenClient(group.client as Client) : undefined}
+              disabled={!group.client || !onOpenClient}
+              accessibilityRole="button"
+            >
+              <Text style={styles.creditRowName} numberOfLines={1}>{displayClientName(group.clientName)}</Text>
+              <Text style={styles.creditRowAmount}>{formatMoney(group.total)}</Text>
+            </TouchableOpacity>
+            {whatsAppUrl ? (
+              <TouchableOpacity
+                onPress={() => sendCreditTotal(whatsAppUrl)}
+                style={styles.creditRowSend}
+                accessibilityRole="button"
+                accessibilityLabel={t('credit.sendTotalWhatsApp', {
+                  name: group.clientName,
+                  amount: formatMoney(group.total),
+                })}
+              >
+                <Ionicons name="paper-plane-outline" size={18} color={colors.successText} />
+              </TouchableOpacity>
+            ) : null}
+          </View>
+        );
+      })}
     </View>
   ) : null;
 
@@ -1017,12 +1045,23 @@ const getStyles = (colors: ThemeColors, isTablet: boolean, modalWidth?: number, 
   creditRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.successBorder,
+  },
+  creditRowMain: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
     justifyContent: 'space-between',
     gap: s(10),
     minHeight: s(44),
     paddingHorizontal: s(12),
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.successBorder,
+  },
+  creditRowSend: {
+    width: s(48),
+    minHeight: s(44),
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   creditRowName: {
     flex: 1,

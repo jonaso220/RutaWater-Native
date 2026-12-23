@@ -26,6 +26,7 @@ import {
 } from '../utils/clientIdentity';
 import { displayClientName, formatMoney, formatShortDate } from '../utils/format';
 import { buildDebtTotalWhatsAppUrl } from '../utils/debtTotalMessage';
+import { buildCreditTotalWhatsAppUrl } from '../utils/creditTotalMessage';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import { useTheme } from '../theme/ThemeContext';
 import { ThemeColors } from '../theme/colors';
@@ -141,6 +142,7 @@ const DebtModal: React.FC<DebtModalProps> = ({
     ? (credits || []).filter((movement) => relatedRecordBelongsToClient(movement, client, identityIndex))
     : [];
   const credit = creditBalance(clientCredits);
+  const creditWhatsAppUrl = buildCreditTotalWhatsAppUrl(client.phone, credit, total);
   // Con saldo, lo que se le deja sale de ahí; sin saldo, es una deuda.
   const footerMode: 'debt' | 'use' | 'deposit' = !onApplyCredit
     ? 'debt'
@@ -319,6 +321,13 @@ const DebtModal: React.FC<DebtModalProps> = ({
     const url = buildDebtTotalWhatsAppUrl(client.phone, total, debtTemplate);
     if (!url) return;
     Linking.openURL(url).catch(() => {
+      Alert.alert(t('error'), t('directory.errorWhatsApp'));
+    });
+  };
+
+  const sendCreditTotal = () => {
+    if (!creditWhatsAppUrl) return;
+    Linking.openURL(creditWhatsAppUrl).catch(() => {
       Alert.alert(t('error'), t('directory.errorWhatsApp'));
     });
   };
@@ -523,6 +532,20 @@ const DebtModal: React.FC<DebtModalProps> = ({
                   <Ionicons name="notifications-outline" size={Math.round(20 * fontScale)} color={colors.textSecondary} />
                   <Text style={styles.whatsappBtnSecondaryText}>
                     {t('debtModal.sendReminder')}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            )}
+            {creditWhatsAppUrl && (
+              <View style={styles.whatsappSection}>
+                <TouchableOpacity
+                  onPress={sendCreditTotal}
+                  style={styles.whatsappBtn}
+                  accessibilityRole="button"
+                >
+                  <Ionicons name="logo-whatsapp" size={Math.round(20 * fontScale)} color={colors.successText} />
+                  <Text style={styles.whatsappBtnText}>
+                    {t('credit.sendTotal', { amount: formatMoney(credit) })}
                   </Text>
                 </TouchableOpacity>
               </View>

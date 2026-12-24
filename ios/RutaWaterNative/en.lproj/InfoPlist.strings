@@ -1,6 +1,7 @@
 /* English localization */
 "CFBundleDisplayName" = "RutaWater";
 "CFBundleName" = "RutaWaterNative";
-"NSLocationWhenInUseUsageDescription" = "RutaWater shares the truck's location with the customer you notify \"On the way\", for 20 minutes.";
+"NSLocationWhenInUseUsageDescription" = "RutaWater shares the truck's location with the customer you notify \"On the way\", for 20 minutes, and shows where you are on the Route map.";
+"NSLocationAlwaysAndWhenInUseUsageDescription" = "When you send \"On the way\" or share the truck's location, RutaWater shows it for 20 minutes to anyone with the link, even if you use another app or lock the screen. It also shows where you are on the Route map.";
 "NSCameraUsageDescription" = "RutaWater uses the camera to save a photo of the front of a customer's house and recognize it on arrival.";
 "NSPhotoLibraryUsageDescription" = "RutaWater uses the photo you choose to save the front of a customer's house and recognize it on arrival.";

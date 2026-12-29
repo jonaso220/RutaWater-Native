@@ -739,6 +739,7 @@ export default {
     failedShort: 'Photo not uploaded',
     failedTitle: 'The photo of {{name}} was not uploaded',
     failedMessage: 'It is still saved on this phone. Open the photo on their card to try again.',
+    failedPlace: 'The address of that photo is no longer on the card. Remove it and take it again if needed.',
     failedGone: 'The card you took it on no longer exists. Take it again on the remaining card.',
     tooLarge: 'The photo is too large. Choose another one or take a new one.',
     cameraPermission: 'RutaWater needs permission to use the camera. You can allow it in your phone settings.',

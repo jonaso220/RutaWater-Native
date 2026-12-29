@@ -739,6 +739,7 @@ export default {
     failedShort: 'Foto não enviada',
     failedTitle: 'A foto de {{name}} não foi enviada',
     failedMessage: 'Ela continua salva neste telefone. Abra a foto no cartão para tentar novamente.',
+    failedPlace: 'O endereço dessa foto não está mais no cartão. Remova-a e tire outra, se precisar.',
     failedGone: 'O cartão em que você a tirou não existe mais. Tire-a novamente no cartão que ficou.',
     tooLarge: 'A foto é grande demais. Escolha outra ou tire uma nova.',
     cameraPermission: 'O RutaWater precisa de permissão para usar a câmera. Você pode permitir nos ajustes do telefone.',

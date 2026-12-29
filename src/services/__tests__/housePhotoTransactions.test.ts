@@ -1,5 +1,5 @@
 import type { Client } from '../../types';
-import { HousePhotoLimitError, shownHousePhotos } from '../../utils/housePhotoLinks';
+import { HousePhotoLimitError, HousePhotoPlaceError, housePhotoPlace, photoKeyForHouse, shownHousePhotos } from '../../utils/housePhotoLinks';
 import { linkHousePhoto, unlinkHousePhoto } from '../housePhotoTransactions';
 
 const denied = () => Object.assign(new Error('no'), { code: 'firestore/permission-denied' });
@@ -37,7 +37,8 @@ const server = (docs: Record<string, any>) => {
   const photosOf = (id: string) => Object.values(docs[id].housePhotos as Record<string, { id: string }>).map((entry) => entry.id);
   return { database, docs, photosOf };
 };
-const fresh = (id: string, replaceIds: string[] = []) => ({ photo: ref(id), day: null, replaceIds });
+const place = { addressId: 'casa', address: 'Calle 1', mapsLink: '' };
+const fresh = (id: string, replaceIds: string[] = [], at = place) => ({ photo: ref(id), place: at, replaceIds });
 
 describe('foto en las fichas del cliente', () => {
   it('dos teléfonos a la vez: quedan las dos fotos', async () => {
@@ -91,6 +92,34 @@ describe('foto en las fichas del cliente', () => {
     expect(photosOf('a')).toEqual(['1', '2', '3']);
   });
 
+  it('si la visita pasa a otra dirección antes de subir, queda en la casa en la que se sacó', async () => {
+    const before = { ...card(), addresses: [home, work] } as unknown as Client;
+    const taken = housePhotoPlace(before, 'Martes');
+    // Mientras estaba en cola, los martes pasaron al trabajo.
+    const now = { address: 'Calle 2', addresses: [home, work], addressByDay: { Martes: 'trabajo' }, housePhotos: {} };
+    const { database, docs } = server({ a: { ...now }, extra: card(), otra: { address: 'Calle 2', addresses: [work], housePhotos: {} } });
+    await linkHousePhoto(database, 'a', ['extra', 'otra'], { photo: ref('uno'), place: taken, replaceIds: [] });
+    expect(docs.a.housePhotos).toEqual({ casa: ref('uno') });
+    expect(docs.extra.housePhotos).toEqual({ casa: ref('uno') });
+    expect(docs.otra.housePhotos).toEqual({});
+  });
+
+  it('corregir el texto de la dirección no la deja afuera; quitar esa dirección, sí', async () => {
+    const { database, docs, photosOf } = server({ a: { ...card(), address: 'Calle 1 bis', addresses: [{ ...home, address: 'Calle 1 bis' }] } });
+    await linkHousePhoto(database, 'a', [], fresh('uno'));
+    expect(photosOf('a')).toEqual(['uno']);
+    docs.a = { address: 'Calle 2', addresses: [work], housePhotos: {} };
+    await expect(linkHousePhoto(database, 'a', [], fresh('dos'))).rejects.toBeInstanceOf(HousePhotoPlaceError);
+    expect(photosOf('a')).toEqual([]);
+  });
+
+  it('dos casas que solo tienen coordenadas no se confunden', () => {
+    const at = (lat: string) => ({ address: '', mapsLink: '', lat, lng: '-55.9' });
+    expect(photoKeyForHouse(at('-34.8'), at('-34.8'))).toBe('legacy-primary');
+    expect(photoKeyForHouse(at('-34.7'), at('-34.8'))).toBeNull();
+    expect(photoKeyForHouse(at('-34.7'), { address: '', mapsLink: '' })).toBeNull();
+  });
+
   it('quitar una conserva la que sumó otro teléfono', async () => {
     const { database, photosOf } = server({ a: card({ casa: ref('1'), 'casa#2': ref('2') }), extra: card({ casa: ref('1') }) });
     await unlinkHousePhoto(database, ['extra', 'borrada', 'a'], '1');
@@ -104,7 +133,7 @@ describe('fotos que se ven mientras suben', () => {
     ...card({ casa: ref('vieja') }), id: 'a', addresses: [home, work], addressByDay: { Martes: 'trabajo' },
   } as unknown as Client;
   const upload = (id: string, day: string | null, replaceIds: string[] = [], clientId = 'a') => (
-    { ...ref(id), clientId, day, replaceIds });
+    { ...ref(id), clientId, place: housePhotoPlace(client, day), replaceIds });
   const ids = (day: string | null, uploads: ReturnType<typeof upload>[]) =>
     shownHousePhotos(client, day, uploads).map(({ id }) => id);
 
@@ -117,5 +146,12 @@ describe('fotos que se ven mientras suben', () => {
   it('ocupan el lugar de la que reemplazan y no se repiten al llegar a la ficha', () => {
     expect(ids('Jueves', [upload('n', 'Jueves', ['vieja'])])).toEqual(['n']);
     expect(ids('Jueves', [upload('vieja', 'Jueves')])).toEqual(['vieja']);
+    // La que se cambió recién subida no vuelve a aparecer al lado de la nueva.
+    expect(ids('Martes', [upload('a', 'Martes'), upload('b', 'Martes', ['a'])])).toEqual(['b']);
+  });
+
+  it('se sigue viendo, para poder quitarla, si su dirección ya no está', () => {
+    const lost = { ...upload('n', 'Jueves'), place: { addressId: 'x', address: 'Calle 9', mapsLink: '' } };
+    expect(ids('Martes', [lost])).toEqual(['n']);
   });
 });

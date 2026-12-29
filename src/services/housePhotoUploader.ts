@@ -112,9 +112,11 @@ export const createHousePhotoUploader = (deps: HousePhotoUploaderDeps) => {
         drop(id);
         return;
       }
-      await storage.remove(id);
+      // Antes de borrar los archivos: desde acá, quitarla es quitarla de las
+      // fichas. Una cancelación aceptada en ese rato ya no la atendía nadie.
       setStatus(id, 'done');
       later(id, DONE_MS, () => drop(id));
+      await storage.remove(id).catch((error) => deps.report(error, 'Error clearing uploaded house photo'));
     } catch (error) {
       // Sesión cerrada en el medio: la foto sigue en el teléfono para la próxima.
       if (session !== mine) return;
@@ -192,6 +194,13 @@ export const createHousePhotoUploader = (deps: HousePhotoUploaderDeps) => {
       publish();
       process(id);
       return true;
+    },
+
+    /** Ya no está en las fichas: que no se siga mostrando como recién subida. */
+    forget: async (id: string): Promise<void> => {
+      if (uploads.get(id)?.status !== 'done') return;
+      drop(id);
+      await storage.remove(id);
     },
 
     retry: (id: string): void => {

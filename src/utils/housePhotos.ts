@@ -48,7 +48,7 @@ const setPhotosAt = (photos: PhotoMap, placeKey: string, list: HousePhotoRef[]):
 
 const placeKeysOf = (photos: PhotoMap): string[] => [...new Set(Object.keys(photos).map(placeKeyOf))];
 
-const photoKeyForDay = (client: Partial<Client>, day?: string | null): string =>
+export const photoKeyForDay = (client: Partial<Client>, day?: string | null): string =>
   getClientLocationForDay(client, day).addressId || NO_ADDRESS_PHOTO_KEY;
 
 const hasSingleLocation = (client: Partial<Client>): boolean => getClientAddresses(client).length <= 1;
@@ -57,19 +57,25 @@ const hasSingleLocation = (client: Partial<Client>): boolean => getClientAddress
  * Fotos de la dirección que se usa ese día, en orden. Con varias direcciones
  * nunca se muestran las de otra: llevarían a la casa equivocada.
  */
-export const getHousePhotos = (client: Partial<Client>, day?: string | null): HousePhotoRef[] => {
+export const getHousePhotos = (client: Partial<Client>, day?: string | null): HousePhotoRef[] =>
+  getHousePhotosAt(client, photoKeyForDay(client, day));
+
+/** Lo mismo, por la clave de la dirección en vez del día. */
+export const getHousePhotosAt = (client: Partial<Client>, placeKey: string): HousePhotoRef[] => {
   const photos = sanitizeHousePhotos(client.housePhotos);
-  const list = photosAt(photos, photoKeyForDay(client, day));
+  const list = photosAt(photos, placeKey);
   return !list.length && hasSingleLocation(client) ? photosAt(photos, NO_ADDRESS_PHOTO_KEY) : list;
 };
 
 /** Mapa de fotos de la ficha con las de ese día cambiadas (o quitadas, con una lista vacía). */
 export const withHousePhotos = (
   client: Partial<Client>, day: string | null | undefined, list: HousePhotoRef[],
-): PhotoMap => {
+): PhotoMap => withHousePhotosAt(client, photoKeyForDay(client, day), list);
+
+export const withHousePhotosAt = (client: Partial<Client>, placeKey: string, list: HousePhotoRef[]): PhotoMap => {
   const photos = sanitizeHousePhotos(client.housePhotos);
   if (hasSingleLocation(client)) setPhotosAt(photos, NO_ADDRESS_PHOTO_KEY, []);
-  setPhotosAt(photos, photoKeyForDay(client, day), list);
+  setPhotosAt(photos, placeKey, list);
   return photos;
 };
 

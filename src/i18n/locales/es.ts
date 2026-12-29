@@ -739,6 +739,7 @@ export default {
     failedShort: 'Foto sin subir',
     failedTitle: 'No se subió la foto de {{name}}',
     failedMessage: 'Sigue guardada en este teléfono. Abre la foto en su tarjeta para reintentar.',
+    failedPlace: 'La dirección de esa foto ya no está en la tarjeta. Quítala y, si hace falta, sácala de nuevo.',
     failedGone: 'La tarjeta en la que la sacaste ya no existe. Vuelve a sacarla en la tarjeta que quedó.',
     tooLarge: 'La foto es demasiado pesada. Elige otra o saca una nueva.',
     cameraPermission: 'RutaWater necesita permiso para usar la cámara. Puedes darlo en los ajustes del teléfono.',

@@ -1,15 +1,23 @@
+import { Alert } from 'react-native';
 import { db } from '../config/firebase';
+import i18n from '../i18n';
 import { reportError } from '../lib/crashReporting';
-import type { Client, HousePhotoRef } from '../types';
+import { useClientsStore } from '../stores/clientsStore';
+import { useHousePhotoUploadsStore } from '../stores/housePhotoUploadsStore';
+import type { Client } from '../types';
+import { getClientLocationForDay } from '../utils/clientAddresses';
 import { getStableClientId } from '../utils/clientIdentity';
 import { dataScopeFields } from '../utils/dataScope';
+import { HousePhotoLimitError, hasHousePhoto, isSameHouse } from '../utils/housePhotoLinks';
 import {
-  CLIENT_PHOTOS_COLLECTION, MAX_HOUSE_PHOTOS, MAX_PHOTO_BASE64_LENGTH, addHousePhotoBeside, carryOverHousePhotos,
-  getHousePhotos, housePhotoUri, replaceHousePhoto, unusedHousePhotoIds, withHousePhotos,
+  CLIENT_PHOTOS_COLLECTION, MAX_HOUSE_PHOTOS, MAX_PHOTO_BASE64_LENGTH, housePhotoUri, unusedHousePhotoIds,
 } from '../utils/housePhotos';
-import { settleWriteWithinGrace } from '../utils/pendingWrite';
+import { PendingHousePhoto, housePhotoStorage } from './housePhotoStorage';
+import { isMissing, linkHousePhoto, unlinkHousePhoto } from './housePhotoTransactions';
+import { createHousePhotoUploader } from './housePhotoUploader';
 
-const WRITE_GRACE_MS = 4000;
+export { HousePhotoLimitError };
+
 const MEMORY_LIMIT = 12;
 
 // Una foto no cambia nunca (reemplazarla crea otro documento), así que lo ya
@@ -21,12 +29,20 @@ const remember = (id: string, uri: string) => {
   if (loaded.size > MEMORY_LIMIT) loaded.delete(loaded.keys().next().value as string);
 };
 
-const photoRef = (id: string) => db.collection(CLIENT_PHOTOS_COLLECTION).doc(id);
+const photos = () => db.collection(CLIENT_PHOTOS_COLLECTION);
+const photoRef = (id: string) => photos().doc(id);
 
 /** Imagen lista para <Image>, o null si ya no existe. Primero la copia del teléfono: se ve sin señal. */
 export const loadHousePhoto = async (id: string): Promise<string | null> => {
   const known = loaded.get(id);
   if (known) return known;
+  if (uploader.get(id)) {
+    const pending = await housePhotoStorage.readImage(id).catch(() => null);
+    if (pending) {
+      remember(id, housePhotoUri(pending));
+      return housePhotoUri(pending);
+    }
+  }
   const read = async (source: 'cache' | 'default') => {
     const image = (await photoRef(id).get({ source })).data()?.image;
     return typeof image === 'string' && image ? image : null;
@@ -42,84 +58,138 @@ const deletePhotos = (ids: string[]): void => {
   ids.forEach((id) => {
     loaded.delete(id);
     // Una foto que quedó suelta no se ve en ningún lado: si falla, no molesta.
-    photoRef(id).delete().catch((error) => reportError(error, 'Error deleting house photo'));
+    photoRef(id).delete().catch((error) => { if (!isMissing(error)) reportError(error, 'Error deleting house photo'); });
   });
 };
 
+/** Las otras fichas cargadas del mismo cliente. */
+const siblingsOf = (client: Pick<Client, 'id' | 'customerId'>): Client[] => useClientsStore.getState().clients
+  .filter((other) => other.id !== client.id && !other.isNote && getStableClientId(other) === getStableClientId(client));
+
+const linkPending = async (photo: PendingHousePhoto): Promise<'linked' | 'gone'> => {
+  const { clients, loading, scopeKey } = useClientsStore.getState();
+  const card = clients.find(({ id }) => id === photo.clientId);
+  const siblings = siblingsOf({ id: photo.clientId, customerId: card?.customerId || photo.customerId });
+  const siblingIds = siblings.map(({ id }) => id);
+  const change = { photo: { id: photo.id, at: photo.at }, day: photo.day, replaceIds: photo.replaceIds };
+  const link = (clientId: string) => linkHousePhoto(db, clientId, siblingIds.filter((id) => id !== clientId), change);
+  // Las reglas contestan «sin permiso» también cuando la ficha se borró.
+  const deleted = !card && !loading && scopeKey === (photo.groupId || photo.userId);
+  let linked = await link(photo.clientId).catch((error) => {
+    if (deleted && isMissing(error)) return [];
+    throw error;
+  });
+  // Era un pedido extra que ya se borró: la foto va a la ficha que quedó, si es la misma casa.
+  for (const sibling of siblings) {
+    if (linked.length) break;
+    if (isSameHouse(sibling, photo.day, photo.place)) {
+      linked = await link(sibling.id).catch((error) => {
+        if (error instanceof HousePhotoLimitError || isMissing(error)) return [];
+        throw error;
+      });
+    }
+  }
+  if (!linked.length) {
+    // Sin ninguna ficha, borraron al cliente a propósito: no hay nada que avisar.
+    if (siblings.length) Alert.alert(i18n.t('housePhoto.failedTitle', { name: photo.clientName }), i18n.t('housePhoto.failedGone'));
+    return 'gone';
+  }
+  const changed = new Set(linked.map(({ id }) => id));
+  const cards = [...clients.filter(({ id }) => !changed.has(id)), ...linked];
+  deletePhotos(photo.replaceIds.filter((id) => !cards.some((client) => hasHousePhoto(client, id))));
+  return 'linked';
+};
+
+const uploader = createHousePhotoUploader({
+  storage: housePhotoStorage,
+  remote: {
+    putImage: (photo, image) => photoRef(photo.id).set({
+      ...dataScopeFields(photo.userId, photo.groupId), clientId: photo.clientId, image, createdAt: new Date(photo.at),
+    }),
+    hasImage: async (id) => {
+      const snapshot = await photoRef(id).get({ source: 'server' }).catch((error) => {
+        // Las reglas no dejan leer un documento que no existe.
+        if (isMissing(error)) return null;
+        throw error;
+      });
+      if (snapshot?.metadata.hasPendingWrites) throw new Error('House photo still queued');
+      return !!snapshot?.exists;
+    },
+    link: linkPending,
+    discard: async (photo) => {
+      const ids = [...siblingsOf({ id: photo.clientId, customerId: photo.customerId }).map(({ id }) => id), photo.clientId];
+      await unlinkHousePhoto(db, ids, photo.id).catch((error) => { if (!isMissing(error)) throw error; });
+      loaded.delete(photo.id);
+      await photoRef(photo.id).delete().catch((error) => { if (!isMissing(error)) throw error; });
+    },
+  },
+  publish: (uploads) => useHousePhotoUploadsStore.setState({ uploads }),
+  onFailure: (photo, error) => {
+    const limit = error instanceof HousePhotoLimitError;
+    Alert.alert(
+      i18n.t('housePhoto.failedTitle', { name: photo.clientName }),
+      limit ? i18n.t('housePhoto.limit', { max: MAX_HOUSE_PHOTOS }) : i18n.t('housePhoto.failedMessage'),
+    );
+  },
+  report: reportError,
+});
+
+export const startHousePhotoUploads = uploader.start;
+export const stopHousePhotoUploads = uploader.stop;
+export const retryHousePhotoUploads = uploader.retryAll;
+export const retryHousePhotoUpload = uploader.retry;
+
+/** Al eliminar la cuenta: no dejar en el teléfono fotos que ya no se van a subir. */
+export const forgetHousePhotoUploads = async (userId: string): Promise<void> => {
+  uploader.stop();
+  for (const { id } of await housePhotoStorage.list(userId)) await housePhotoStorage.remove(id);
+};
+
 export class HousePhotoTooLargeError extends Error {}
-export class HousePhotoLimitError extends Error {}
 
 interface HousePhotoChange {
   client: Client;
   day?: string | null;
-  // Todas las fichas cargadas: las del mismo cliente quedan con las mismas fotos.
-  clients: Client[];
   userId: string;
   groupId?: string;
 }
 
-/** Suma una foto (`oldId` null), o reemplaza o quita (`base64` null) la indicada. */
-const applyPhoto = async (
-  { client, day, clients, userId, groupId }: HousePhotoChange, oldId: string | null, base64: string | null,
-): Promise<string | null> => {
-  const current = clients.find((candidate) => candidate.id === client.id) || client;
-  const before = getHousePhotos(current, day);
-  const previous = before.find(({ id }) => id === oldId);
-  // Otro teléfono pudo quitarla, o completar el lugar, con esta pantalla abierta.
-  if (oldId && !previous && !base64) return null;
-  if (!previous && base64 && before.length >= MAX_HOUSE_PHOTOS) throw new HousePhotoLimitError();
-  const ref = base64 ? db.collection(CLIENT_PHOTOS_COLLECTION).doc() : null;
-  const photo: HousePhotoRef | null = ref ? { id: ref.id, at: Date.now() } : null;
-  const batch = db.batch();
-  if (ref) {
-    batch.set(ref, {
-      ...dataScopeFields(userId, groupId), clientId: current.id, image: base64, createdAt: new Date(),
-    });
-  }
-
-  const list = previous
-    ? before.flatMap((entry) => (entry !== previous ? [entry] : photo ? [photo] : []))
-    : [...before, ...(photo ? [photo] : [])];
-  const updated: Client = { ...current, housePhotos: withHousePhotos(current, day, list) };
-  // Solo esta dirección, para las otras fichas del cliente que la tienen sin fotos.
-  const onlyThisPlace = { ...current, housePhotos: withHousePhotos({ ...current, housePhotos: {} }, day, list) };
-  const after = new Map<string, Client>([[current.id, updated]]);
-  const stableId = getStableClientId(current);
-  clients.forEach((other) => {
-    if (other.id === current.id || other.isNote || getStableClientId(other) !== stableId) return;
-    const housePhotos = (previous
-      ? replaceHousePhoto(other, previous.id, photo)
-      : photo && addHousePhotoBeside(other, before.map(({ id }) => id), photo))
-      || (photo && carryOverHousePhotos(onlyThisPlace, other));
-    if (housePhotos) after.set(other.id, { ...other, housePhotos });
-  });
-  after.forEach((changed, id) => {
-    batch.update(db.collection('clients').doc(id), { housePhotos: changed.housePhotos, updatedAt: new Date() });
-  });
-
-  const write = batch.commit();
-  // Sin señal queda en la cola de Firestore y se sube al volver la conexión.
-  await settleWriteWithinGrace(write, WRITE_GRACE_MS, (error) => reportError(error, 'Error saving house photo'));
-  if (ref && base64) remember(ref.id, housePhotoUri(base64));
-  if (previous) {
-    const unused = unusedHousePhotoIds([current], clients.map((other) => after.get(other.id) || other))
-      .filter((id) => id === previous.id);
-    // La anterior se borra recién cuando el servidor confirmó el cambio.
-    write.then(() => deletePhotos(unused), () => undefined);
-  }
-  return ref ? ref.id : null;
-};
-
-/** Guarda una foto más o, con `replaceId`, en el lugar de esa. Devuelve el id de la nueva. */
+/**
+ * Suma una foto o, con `replaceId`, la pone en el lugar de esa. Vuelve con el id
+ * cuando la foto ya quedó guardada en el teléfono: la subida sigue sola y, si
+ * al final no se puede, avisa. Se rechaza si ni siquiera se pudo guardar ahí.
+ */
 export const saveHousePhoto = async (
-  change: HousePhotoChange, base64: string, replaceId: string | null = null,
-): Promise<string | null> => {
+  { client, day, userId, groupId }: HousePhotoChange, base64: string, replaceId: string | null = null,
+): Promise<string> => {
   if (base64.length >= MAX_PHOTO_BASE64_LENGTH) throw new HousePhotoTooLargeError();
-  return applyPhoto(change, replaceId, base64);
+  const pending = replaceId ? uploader.get(replaceId) : undefined;
+  const { id } = photos().doc();
+  const place = getClientLocationForDay(client, day);
+  await uploader.add({
+    id,
+    at: Date.now(),
+    clientId: client.id,
+    customerId: getStableClientId(client),
+    clientName: (client.name || '').trim(),
+    day: day || null,
+    // Si la que cambia tampoco había subido, también puede ocupar el lugar que iba a ocupar esa.
+    replaceIds: replaceId ? [replaceId, ...(pending?.replaceIds || [])] : [],
+    place: { address: place.address || '', mapsLink: place.mapsLink || '' },
+    userId,
+    groupId: groupId || null,
+  }, base64);
+  remember(id, housePhotoUri(base64));
+  if (pending && replaceId) await uploader.cancel(replaceId);
+  return id;
 };
 
-export const removeHousePhoto = async (change: HousePhotoChange, photoId: string): Promise<void> => {
-  await applyPhoto(change, photoId, null);
+/** Quita una foto. Si todavía no subió alcanza con el teléfono; si no, hace falta conexión. */
+export const removeHousePhoto = async (client: Client, photoId: string): Promise<void> => {
+  if (await uploader.cancel(photoId)) return;
+  const siblings = siblingsOf(client);
+  await unlinkHousePhoto(db, [...siblings.map(({ id }) => id), client.id], photoId);
+  deletePhotos([photoId]);
 };
 
 /** Tras borrar fichas: elimina las fotos que ya no usa ninguna de las que quedan. */

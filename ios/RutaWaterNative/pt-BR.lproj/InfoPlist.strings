@@ -1,6 +1,7 @@
 /* Portuguese (Brazil) localization */
 "CFBundleDisplayName" = "RutaWater";
 "CFBundleName" = "RutaWaterNative";
-"NSLocationWhenInUseUsageDescription" = "O RutaWater compartilha a localização do caminhão com o cliente que você avisa \"A caminho\", por 20 minutos.";
+"NSLocationWhenInUseUsageDescription" = "O RutaWater compartilha a localização do caminhão com o cliente que você avisa \"A caminho\", por 20 minutos, e mostra onde você está no Mapa da rota.";
+"NSLocationAlwaysAndWhenInUseUsageDescription" = "Quando você avisa \"A caminho\" ou compartilha a localização do caminhão, o RutaWater a mostra por 20 minutos a quem tiver o link, mesmo que você use outro app ou bloqueie a tela. Também mostra onde você está no Mapa da rota.";
 "NSCameraUsageDescription" = "O RutaWater usa a câmera para salvar a foto da frente da casa de um cliente e reconhecê-la ao chegar.";
 "NSPhotoLibraryUsageDescription" = "O RutaWater usa a foto que você escolher para salvar a frente da casa de um cliente e reconhecê-la ao chegar.";

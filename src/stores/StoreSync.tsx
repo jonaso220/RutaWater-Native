@@ -11,6 +11,7 @@ import { usePromoCode } from '../hooks/usePromoCode';
 import { useClientsAutoCleanup } from '../hooks/useClientsAutoCleanup';
 import { useProductCatalog } from '../hooks/useProductCatalog';
 import { useProfiles } from '../hooks/useProfiles';
+import { useHousePhotoUploads } from '../hooks/useHousePhotoUploads';
 import { ALL_DAYS } from '../constants/products';
 import { FREE_CLIENT_LIMIT } from '../constants/subscription';
 import { useClientsStore } from './clientsStore';
@@ -119,6 +120,10 @@ export const StoreSync: React.FC<{ children: React.ReactNode }> = ({ children })
       clientCount,
     });
   }, [clientsHook.clients, clientsHook.loading, effectiveGroupId, userId, dayCounts, canAddClient, clientCount]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // --- Fotos de casas sin subir ---
+  // Espera las fichas: la foto también va a las otras del mismo cliente.
+  useHousePhotoUploads(clientsHook.loading ? '' : userId);
 
   // --- Debts ---
   // Índice de clients para resolver customerId estable y clientId legacy,

@@ -4,21 +4,23 @@ import {
 } from 'react-native';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import { useTranslation } from 'react-i18next';
+import { useShallow } from 'zustand/react/shallow';
 import {
   ImageLibraryOptions, launchCamera, launchImageLibrary,
 } from 'react-native-image-picker';
 import { fbAuth } from '../config/firebase';
 import { reportError } from '../lib/crashReporting';
 import {
-  HousePhotoLimitError, HousePhotoTooLargeError, loadHousePhoto, removeHousePhoto, saveHousePhoto,
+  HousePhotoTooLargeError, loadHousePhoto, removeHousePhoto, retryHousePhotoUpload, saveHousePhoto,
 } from '../services/housePhotos';
-import { useClientsStore } from '../stores/clientsStore';
+import { useHousePhotoUploadsStore } from '../stores/housePhotoUploadsStore';
 import { useTheme } from '../theme/ThemeContext';
 import { ThemeColors } from '../theme/colors';
 import { shareStyles } from '../utils/sharedStyles';
 import { Client } from '../types';
 import { getClientLocationForDay } from '../utils/clientAddresses';
-import { MAX_HOUSE_PHOTOS, getHousePhotos } from '../utils/housePhotos';
+import { shownHousePhotos } from '../utils/housePhotoLinks';
+import { MAX_HOUSE_PHOTOS } from '../utils/housePhotos';
 import ModalOverlay from './ModalOverlay';
 
 // Achicada y recomprimida: pesa poco, entra en un documento de Firestore y
@@ -35,6 +37,14 @@ interface Props {
   // Botón de la fila «agregar» de Inicio: más alto y con el texto corto.
   compact?: boolean;
 }
+
+/** Fotos de la tarjeta, contando las que este teléfono todavía no terminó de subir. */
+const useCardPhotos = (client: Client, visitDay?: string) => {
+  const uploads = useHousePhotoUploadsStore(
+    useShallow((state) => state.uploads.filter(({ clientId }) => clientId === client.id)),
+  );
+  return { photos: shownHousePhotos(client, visitDay, uploads), uploads };
+};
 
 const HousePhotoPage: React.FC<{
   photoId: string;
@@ -91,7 +101,7 @@ const HousePhotoModal: React.FC<Props & { visible: boolean; onClose: () => void 
   const { t, i18n } = useTranslation();
   const s = (v: number) => Math.round(v * fontScale);
   const styles = getSharedStyles(colors, fontScale);
-  const photos = getHousePhotos(client, visitDay);
+  const { photos, uploads } = useCardPhotos(client, visitDay);
   const address = getClientLocationForDay(client, visitDay).address;
   const [page, setPage] = useState(0);
   const [pageWidth, setPageWidth] = useState(0);
@@ -103,6 +113,7 @@ const HousePhotoModal: React.FC<Props & { visible: boolean; onClose: () => void 
   const full = total >= MAX_HOUSE_PHOTOS;
   const index = Math.min(page, Math.max(total - 1, 0));
   const photo = total ? photos[index] : null;
+  const upload = uploads.find(({ id, status }) => id === photo?.id && status !== 'done');
   const photoIds = photos.map(({ id }) => id).join('|');
 
   const pageRef = useRef(0);
@@ -133,7 +144,6 @@ const HousePhotoModal: React.FC<Props & { visible: boolean; onClose: () => void 
   const change = () => ({
     client,
     day: visitDay,
-    clients: useClientsStore.getState().clients,
     userId: fbAuth.currentUser?.uid || client.userId,
     // La foto queda en el mismo reparto que la ficha.
     groupId: client.groupId || undefined,
@@ -164,8 +174,6 @@ const HousePhotoModal: React.FC<Props & { visible: boolean; onClose: () => void 
     } catch (error) {
       if (error instanceof HousePhotoTooLargeError) {
         Alert.alert(t('error'), t('housePhoto.tooLarge'));
-      } else if (error instanceof HousePhotoLimitError) {
-        Alert.alert(t('housePhoto.title'), t('housePhoto.limit', { max: MAX_HOUSE_PHOTOS }));
       } else {
         reportError(error, 'Error saving house photo');
         Alert.alert(t('error'), t('housePhoto.saveError'));
@@ -187,11 +195,11 @@ const HousePhotoModal: React.FC<Props & { visible: boolean; onClose: () => void 
         onPress: async () => {
           setBusy(true);
           try {
-            await removeHousePhoto(change(), id);
+            await removeHousePhoto(client, id);
             if (isLast) onClose();
           } catch (error) {
             reportError(error, 'Error removing house photo');
-            Alert.alert(t('error'), t('housePhoto.saveError'));
+            Alert.alert(t('error'), t('housePhoto.removeError'));
           } finally {
             setBusy(false);
           }
@@ -302,7 +310,20 @@ const HousePhotoModal: React.FC<Props & { visible: boolean; onClose: () => void 
               ))}
             </View>
           )}
-          {!!photo?.at && (
+          {upload?.status === 'uploading' && <Text style={styles.date}>{t('housePhoto.uploading')}</Text>}
+          {upload?.status === 'failed' && (
+            <View style={styles.failed}>
+              <Text style={styles.failedText}>{t('housePhoto.failed')}</Text>
+              <TouchableOpacity
+                onPress={() => retryHousePhotoUpload(upload.id)}
+                style={styles.retry}
+                accessibilityRole="button"
+              >
+                <Text style={styles.retryText}>{t('housePhoto.retry')}</Text>
+              </TouchableOpacity>
+            </View>
+          )}
+          {!!photo?.at && !upload && (
             <Text style={styles.date}>
               {t('housePhoto.savedOn', { date: new Date(photo.at).toLocaleDateString(i18n.language) })}
             </Text>
@@ -362,7 +383,7 @@ const HousePhotoModal: React.FC<Props & { visible: boolean; onClose: () => void 
   );
 };
 
-/** Etiqueta de la tarjeta: «Añadir foto», o «Ver casa» si ya la tiene. */
+/** Etiqueta de la tarjeta: «Añadir foto», «Ver casa» si ya la tiene, o que falta subirla. */
 const HousePhotoButton: React.FC<Props> = ({ client, visitDay, fontScale = 1, compact = false }) => {
   const { colors } = useTheme();
   const { t } = useTranslation();
@@ -370,8 +391,12 @@ const HousePhotoButton: React.FC<Props> = ({ client, visitDay, fontScale = 1, co
   const [open, setOpen] = useState(false);
   // Se monta al primer uso: cientos de tarjetas no cargan cada una su modal.
   const [mounted, setMounted] = useState(false);
-  const hasPhoto = getHousePhotos(client, visitDay).length > 0;
-  const label = t(hasPhoto ? 'housePhoto.view' : 'housePhoto.add');
+  const { photos, uploads } = useCardPhotos(client, visitDay);
+  const hasPhoto = photos.length > 0;
+  const waiting = uploads.filter(({ id, status }) => status !== 'done' && photos.some((photo) => photo.id === id));
+  const failed = waiting.some(({ status }) => status === 'failed');
+  const label = t(failed ? 'housePhoto.failedShort'
+    : waiting.length ? 'housePhoto.uploadingShort' : hasPhoto ? 'housePhoto.view' : 'housePhoto.add');
 
   return (
     <>
@@ -382,7 +407,8 @@ const HousePhotoButton: React.FC<Props> = ({ client, visitDay, fontScale = 1, co
         accessibilityLabel={`${label}: ${client.name}`}
       >
         <Ionicons
-          name={hasPhoto ? 'image' : 'camera-outline'}
+          name={failed ? 'alert-circle-outline'
+            : waiting.length ? 'cloud-upload-outline' : hasPhoto ? 'image' : 'camera-outline'}
           size={Math.round((compact ? 16 : 13) * fontScale)}
           color={hasPhoto ? colors.primaryText : colors.primary}
         />
@@ -474,6 +500,8 @@ const getStyles = (colors: ThemeColors, scale: number) => {
     emptyText: { color: colors.textMuted, fontSize: s(14), lineHeight: s(20), textAlign: 'center' },
     retry: { paddingVertical: s(8), paddingHorizontal: s(14) },
     retryText: { color: colors.primary, fontSize: s(15), fontWeight: '700' },
+    failed: { alignItems: 'center', marginTop: s(8) },
+    failedText: { color: colors.danger, fontSize: s(13), lineHeight: s(18), textAlign: 'center' },
     date: { color: colors.textMuted, fontSize: s(12), marginTop: s(8), textAlign: 'center' },
     buttons: { flexDirection: 'row', gap: s(10), marginTop: s(12) },
     button: {

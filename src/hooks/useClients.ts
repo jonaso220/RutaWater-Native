@@ -367,7 +367,6 @@ export const useClients = ({ userId, groupId, scopeReadVersion = 0 }: UseClients
       const loadedIds = new Set(clientsRef.current.map((candidate) => candidate.id));
       const byId = new Map(clientsRef.current.map((candidate) => [candidate.id, candidate]));
       type Write = (batch: FirebaseFirestoreTypes.WriteBatch) => void;
-      const carriedPhotos: Partial<Client>[] = [];
       const writes: Array<{ ids: string[]; apply: Write }> = actions.map((action) => {
         const c = action.client;
         const ref = db.collection('clients').doc(c.id);
@@ -378,7 +377,6 @@ export const useClients = ({ userId, groupId, scopeReadVersion = 0 }: UseClients
           const keeper = byId.get(action.keeperId);
           const keeperId = action.keeperId;
           const keeperUpdates: Record<string, unknown> = keeper ? { ...carryOverToKeeper(c, keeper) } : {};
-          if (keeperUpdates.housePhotos) carriedPhotos.push({ housePhotos: keeperUpdates.housePhotos as Client['housePhotos'] });
           const related = Object.keys(c.relationships || {}).filter((relatedId) => loadedIds.has(relatedId));
           const relatedUpdates = related.map((relatedId) => {
             const target = byId.get(relatedId);
@@ -463,10 +461,8 @@ export const useClients = ({ userId, groupId, scopeReadVersion = 0 }: UseClients
           chunkIds,
         );
       }
-      deleteUnusedHousePhotos(
-        actions.filter((action) => action.kind === 'delete-extra').map((action) => action.client),
-        [...clientsRef.current.filter((candidate) => !deleted.has(candidate.id)), ...carriedPhotos],
-      );
+      // Las fotos de las fichas borradas no se eliminan: las que no pasaron a la
+      // que queda son justo las que el cliente perdería.
     } catch (e) {
       reportError(e, 'Error clearing completed');
     }
@@ -1304,7 +1300,6 @@ export const useClients = ({ userId, groupId, scopeReadVersion = 0 }: UseClients
     if (staleIds.length === 0) return 0;
 
     const byId = new Map(clientsRef.current.map((c) => [c.id, c]));
-    const carriedPhotos: Partial<Client>[] = [];
     const FieldValue = firestore.FieldValue;
 
     try {
@@ -1405,10 +1400,7 @@ export const useClients = ({ userId, groupId, scopeReadVersion = 0 }: UseClients
         copyIfMissing('email');
         const queued = migrationOps.get(db.collection('clients').doc(activeId).path)?.data;
         const housePhotos = carryOverHousePhotos(stale, { ...keeper, ...queued, ...keeperUpdates });
-        if (housePhotos) {
-          keeperUpdates.housePhotos = housePhotos;
-          carriedPhotos.push({ housePhotos });
-        }
+        if (housePhotos) keeperUpdates.housePhotos = housePhotos;
         if (Object.keys(keeperUpdates).length > 0) {
           addMigration(db.collection('clients').doc(activeId), keeperUpdates);
         }
@@ -1443,11 +1435,6 @@ export const useClients = ({ userId, groupId, scopeReadVersion = 0 }: UseClients
         chunk,
       );
     }
-    const removed = new Set(staleIds);
-    deleteUnusedHousePhotos(
-      staleIds.flatMap((id) => byId.get(id) || []),
-      [...clientsRef.current.filter((candidate) => !removed.has(candidate.id)), ...carriedPhotos],
-    );
     return staleIds.length;
   }, [findDuplicateClients, groupId, scopeReadVersion, userId]);
 

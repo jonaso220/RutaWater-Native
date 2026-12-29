@@ -12,6 +12,7 @@ import { logoutRevenueCatSession } from '../services/revenueCatSession';
 import { cancelPaymentReminders, cancelScheduledAlarmsForOwner } from '../services/notifications';
 import { stopLiveTracking } from '../services/liveTracking';
 import { reportAppCompatibility } from '../services/appCompatibilityHeartbeat';
+import { forgetHousePhotoUploads } from '../services/housePhotos';
 import { planSessionRetry } from '../utils/sessionRetry';
 
 const MAX_GROUP_RECOVERY_ATTEMPTS = 5;
@@ -556,6 +557,8 @@ export const useAuth = () => {
         .catch((e) => reportError(e, 'Post-delete alarm cleanup error'));
       await cancelPaymentReminders()
         .catch((e) => reportError(e, 'Post-delete payment reminders cleanup error'));
+      await forgetHousePhotoUploads(currentUser.uid)
+        .catch((e) => reportError(e, 'Post-delete house photos cleanup error'));
       setUser(null);
       setGroupData(null);
       setUserScopeReadVersion(0);

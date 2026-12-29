@@ -5,10 +5,11 @@ import { reportError } from '../lib/crashReporting';
 import { useClientsStore } from '../stores/clientsStore';
 import { useHousePhotoUploadsStore } from '../stores/housePhotoUploadsStore';
 import type { Client } from '../types';
-import { getClientLocationForDay } from '../utils/clientAddresses';
 import { getStableClientId } from '../utils/clientIdentity';
 import { dataScopeFields } from '../utils/dataScope';
-import { HousePhotoLimitError, hasHousePhoto, isSameHouse } from '../utils/housePhotoLinks';
+import {
+  HousePhotoLimitError, HousePhotoPlaceError, hasHousePhoto, housePhotoPlace, photoKeyForHouse,
+} from '../utils/housePhotoLinks';
 import {
   CLIENT_PHOTOS_COLLECTION, MAX_HOUSE_PHOTOS, MAX_PHOTO_BASE64_LENGTH, housePhotoUri, unusedHousePhotoIds,
 } from '../utils/housePhotos';
@@ -71,8 +72,9 @@ const linkPending = async (photo: PendingHousePhoto): Promise<'linked' | 'gone'>
   const card = clients.find(({ id }) => id === photo.clientId);
   const siblings = siblingsOf({ id: photo.clientId, customerId: card?.customerId || photo.customerId });
   const siblingIds = siblings.map(({ id }) => id);
-  const change = { photo: { id: photo.id, at: photo.at }, day: photo.day, replaceIds: photo.replaceIds };
-  const link = (clientId: string) => linkHousePhoto(db, clientId, siblingIds.filter((id) => id !== clientId), change);
+  const change = { photo: { id: photo.id, at: photo.at }, place: photo.place, replaceIds: photo.replaceIds };
+  const link = (clientId: string, photoChange = change) =>
+    linkHousePhoto(db, clientId, siblingIds.filter((id) => id !== clientId), photoChange);
   // Las reglas contestan «sin permiso» también cuando la ficha se borró.
   const deleted = !card && !loading && scopeKey === (photo.groupId || photo.userId);
   let linked = await link(photo.clientId).catch((error) => {
@@ -82,9 +84,11 @@ const linkPending = async (photo: PendingHousePhoto): Promise<'linked' | 'gone'>
   // Era un pedido extra que ya se borró: la foto va a la ficha que quedó, si es la misma casa.
   for (const sibling of siblings) {
     if (linked.length) break;
-    if (isSameHouse(sibling, photo.day, photo.place)) {
-      linked = await link(sibling.id).catch((error) => {
-        if (error instanceof HousePhotoLimitError || isMissing(error)) return [];
+    if (photoKeyForHouse(sibling, photo.place)) {
+      // Sin el id de la dirección, que en otra ficha puede ser otra casa.
+      const place = { ...photo.place, addressId: null };
+      linked = await link(sibling.id, { ...change, place }).catch((error) => {
+        if (error instanceof HousePhotoLimitError || error instanceof HousePhotoPlaceError || isMissing(error)) return [];
         throw error;
       });
     }
@@ -125,11 +129,9 @@ const uploader = createHousePhotoUploader({
   },
   publish: (uploads) => useHousePhotoUploadsStore.setState({ uploads }),
   onFailure: (photo, error) => {
-    const limit = error instanceof HousePhotoLimitError;
-    Alert.alert(
-      i18n.t('housePhoto.failedTitle', { name: photo.clientName }),
-      limit ? i18n.t('housePhoto.limit', { max: MAX_HOUSE_PHOTOS }) : i18n.t('housePhoto.failedMessage'),
-    );
+    const message = error instanceof HousePhotoLimitError ? i18n.t('housePhoto.limit', { max: MAX_HOUSE_PHOTOS })
+      : i18n.t(error instanceof HousePhotoPlaceError ? 'housePhoto.failedPlace' : 'housePhoto.failedMessage');
+    Alert.alert(i18n.t('housePhoto.failedTitle', { name: photo.clientName }), message);
   },
   report: reportError,
 });
@@ -165,7 +167,6 @@ export const saveHousePhoto = async (
   if (base64.length >= MAX_PHOTO_BASE64_LENGTH) throw new HousePhotoTooLargeError();
   const pending = replaceId ? uploader.get(replaceId) : undefined;
   const { id } = photos().doc();
-  const place = getClientLocationForDay(client, day);
   await uploader.add({
     id,
     at: Date.now(),
@@ -175,7 +176,7 @@ export const saveHousePhoto = async (
     day: day || null,
     // Si la que cambia tampoco había subido, también puede ocupar el lugar que iba a ocupar esa.
     replaceIds: replaceId ? [replaceId, ...(pending?.replaceIds || [])] : [],
-    place: { address: place.address || '', mapsLink: place.mapsLink || '' },
+    place: housePhotoPlace(client, day),
     userId,
     groupId: groupId || null,
   }, base64);
@@ -189,6 +190,7 @@ export const removeHousePhoto = async (client: Client, photoId: string): Promise
   if (await uploader.cancel(photoId)) return;
   const siblings = siblingsOf(client);
   await unlinkHousePhoto(db, [...siblings.map(({ id }) => id), client.id], photoId);
+  await uploader.forget(photoId).catch((error) => reportError(error, 'Error clearing removed house photo'));
   deletePhotos([photoId]);
 };
 

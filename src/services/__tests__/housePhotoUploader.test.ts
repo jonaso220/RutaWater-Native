@@ -161,6 +161,24 @@ describe('cola de fotos de casas', () => {
     await expect(uploader.cancel('otra')).resolves.toBe(false);
   });
 
+  it('quitarla justo cuando terminó de subir no se pierde: hay que sacarla de las fichas', async () => {
+    const phone = setup();
+    const { uploader, shown } = await phone.open();
+    let removed: () => void = () => undefined;
+    const remove = phone.storage.remove;
+    phone.storage.remove = (id) => new Promise((done) => { removed = () => { remove(id).then(done); }; });
+    await uploader.add(photo('a'), 'img');
+    await settle();
+    expect(phone.linked).toEqual(['a']);
+    // Los archivos todavía se están borrando. No puede decir que ya la canceló.
+    await expect(uploader.cancel('a')).resolves.toBe(false);
+    removed();
+    await settle();
+    phone.storage.remove = remove;
+    await uploader.forget('a');
+    expect(shown.current).toEqual([]);
+  });
+
   it('si borraron al cliente, no insiste ni deja la imagen suelta', async () => {
     const phone = setup();
     const { uploader } = await phone.open();

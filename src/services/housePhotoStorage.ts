@@ -1,5 +1,6 @@
 import RNFS from 'react-native-fs';
 import { reportError } from '../lib/crashReporting';
+import type { HousePhotoPlace } from '../utils/housePhotoLinks';
 
 // Fotos que todavía no confirmó el servidor, guardadas en el teléfono. Cada una
 // son archivos sueltos: la imagen, sus datos (que no cambian nunca, así un
@@ -14,8 +15,8 @@ export interface PendingHousePhoto {
   clientName: string;
   day: string | null;
   replaceIds: string[];
-  // La casa de la foto, por si la ficha se borra antes de que suba.
-  place: { address: string; mapsLink: string };
+  // La casa de la foto: su dirección puede cambiar o su ficha borrarse antes de que suba.
+  place: HousePhotoPlace;
   userId: string;
   groupId: string | null;
 }

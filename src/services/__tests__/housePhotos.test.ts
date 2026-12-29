@@ -186,6 +186,34 @@ describe('fotos de casas', () => {
     expect(mockDocs.client_photos).toEqual({});
   });
 
+  it('quitar una recién subida no la deja a la vista ni en el servidor', async () => {
+    const main = card('a');
+    load(main);
+    const id = await save(main);
+    await settle();
+    expect(useHousePhotoUploadsStore.getState().uploads).toMatchObject([{ id, status: 'done' }]);
+    await removeHousePhoto(main, id);
+    await settle();
+    expect(useHousePhotoUploadsStore.getState().uploads).toEqual([]);
+    expect(photosOf('a')).toEqual([]);
+    expect(mockDocs.client_photos).toEqual({});
+  });
+
+  it('si la dirección ya no está en la tarjeta, avisa y no la pone en otra', async () => {
+    const main = card('a');
+    load(main);
+    mockState.offline = true;
+    const id = await save(main);
+    await settle();
+    Object.assign(mockDocs.clients.a, { address: 'Calle 2', addresses: [{ id: 'nueva', type: 'home', address: 'Calle 2' }] });
+    mockState.offline = false;
+    jest.advanceTimersByTime(15_000);
+    await settle();
+    expect(photosOf('a')).toEqual([]);
+    expect(mockAlert).toHaveBeenCalledWith('housePhoto.failedTitle:Ana', 'housePhoto.failedPlace');
+    expect(useHousePhotoUploadsStore.getState().uploads).toMatchObject([{ id, status: 'failed' }]);
+  });
+
   it('una foto demasiado pesada se rechaza al sacarla', async () => {
     const main = card('a');
     load(main);
